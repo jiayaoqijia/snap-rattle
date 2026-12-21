@@ -1,0 +1,86 @@
+-- Copyright 2026 The snap-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- Known values, to check the spec itself. The proof checker computes them.
+
+from Rattle.snap.specs use
+    after, chunk, chunks, copied, crc32c, decompress, element, elements, little_endian, max_compress_len, preamble,
+    register, same_bytes, shifted, unframed, varint
+from native.Bits use test_bit
+from native.List use replicate
+from std.List use [], ◌∷◌
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+
+-- format_description.txt: 64 is stored as 0x40, and 2097150 as 0xFE 0xFF 0x7F.
+pub number_64 : preamble [ 0x40 ] ≡ some (64, 1)
+unfolding preamble varint
+number_64 = refl
+
+pub number_2097150 : preamble [ 0xfe, 0xff, 0x7f ] ≡ some (2097150, 3)
+unfolding preamble varint
+number_2097150 = refl
+
+-- 2 ^ 32 is too large.
+pub too_large : preamble [ 0x80, 0x80, 0x80, 0x80, 0x10 ] ≡ none
+unfolding preamble varint
+too_large = refl
+
+-- format_description.txt: after "xab", a copy with offset 2 and length 4 gives "xababab".
+pub overlapping : decompress [ 7, 8, 120, 97, 98, 1, 2 ] ≡ some [ 120, 97, 98, 97, 98, 97, 98 ]
+unfolding decompress preamble varint element elements little_endian copied
+overlapping = refl
+
+-- The same copy with the offsets 0 and 4
+pub offset_0 : decompress [ 7, 8, 120, 97, 98, 1, 0 ] ≡ none
+unfolding decompress preamble varint element elements little_endian copied
+offset_0 = refl
+
+pub offset_4 : decompress [ 7, 8, 120, 97, 98, 1, 4 ] ≡ none
+unfolding decompress preamble varint element elements little_endian copied
+offset_4 = refl
+
+-- The stated length is one too many.
+pub wrong_length : decompress [ 8, 8, 120, 97, 98, 1, 2 ] ≡ none
+unfolding decompress preamble varint element elements little_endian copied
+wrong_length = refl
+
+-- No data, which still has a length
+pub no_data : decompress [ 0 ] ≡ some []
+unfolding decompress preamble varint element elements little_endian copied
+no_data = refl
+
+-- The check value of CRC-32C, for "123456789"
+pub check_value : crc32c [ 49, 50, 51, 52, 53, 54, 55, 56, 57 ] ≡ 0xe3069283
+unfolding register after shifted test_bit
+check_value = refl
+
+-- RFC 3720, appendix B.4: 32 bytes of 0
+pub zeros : crc32c (replicate 32 0) ≡ 0x8a9136aa
+unfolding register after shifted test_bit replicate
+zeros = refl
+
+-- A stream with "abc" in an uncompressed chunk, and the same with another checksum
+pub framed :
+    unframed [ 255, 6, 0, 0, 115, 78, 97, 80, 112, 89, 1, 7, 0, 0, 110, 87, 241, 33, 97, 98, 99 ]
+    ≡ some [ 97, 98, 99 ]
+unfolding unframed chunks chunk same_bytes little_endian register after shifted test_bit
+framed = refl
+
+pub wrong_checksum :
+    unframed [ 255, 6, 0, 0, 115, 78, 97, 80, 112, 89, 1, 7, 0, 0, 111, 87, 241, 33, 97, 98, 99 ]
+    ≡ none
+unfolding unframed chunks chunk same_bytes little_endian register after shifted test_bit
+wrong_checksum = refl
+
+-- A chunk that is only padding, and one of a reserved kind that may not be skipped
+pub padding : unframed [ 255, 6, 0, 0, 115, 78, 97, 80, 112, 89, 254, 2, 0, 0, 0, 0 ] ≡ some []
+unfolding unframed chunks chunk same_bytes little_endian register after shifted test_bit
+padding = refl
+
+pub reserved : unframed [ 255, 6, 0, 0, 115, 78, 97, 80, 112, 89, 2, 0, 0, 0 ] ≡ none
+unfolding unframed chunks chunk same_bytes little_endian register after shifted test_bit
+reserved = refl
+
+pub bound_100 : max_compress_len 100 ≡ 148
+bound_100 = refl

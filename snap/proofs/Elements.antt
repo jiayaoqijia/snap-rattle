@@ -1,0 +1,209 @@
+-- Copyright 2026 The snap-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The raw format, one element after another.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.snap.specs use Step, copied, copy, element, elements, little_endian, literal, run, with_number
+from Rattle.snap.crate.proofs.Repeating use length-copied
+from native.List use
+    drop-append_of_le, drop-drop, length-append, length-drop, length-take, length-take_of_le, take-append,
+    take-append_of_le, take-take, take_of_length-le
+
+-- ---- An element takes nothing back
+
+pub shrinks : (tag : ℕ) (rest out : List ℕ) (next : Step)
+    → element tag rest out ≡ Some next
+    → (length next.0 ≤ length rest) × (length out ≤ length next.1)
+unfolding element
+shrinks tag rest out next is = grind (lengths, length-copied)
+
+-- ---- More fuel changes nothing
+
+pub any_fuel : (more fuel : ℕ) (bytes out : List ℕ)
+    → length bytes ≤ fuel → length bytes ≤ more
+    → elements fuel bytes out ≡ elements more bytes out
+unfolding elements
+any_fuel more fuel [] out _ _ = refl
+any_fuel more zero (tag ∷ rest) out few _ = absurd (omega few)
+any_fuel zero (suc fuel) (tag ∷ rest) out _ few = absurd (omega few)
+any_fuel (suc more) (suc fuel) (tag ∷ rest) out few few' =
+    go (any_fuel more fuel) (element tag rest out) refl
+  where
+    go : ((b o : List ℕ) → length b ≤ fuel → length b ≤ more → elements fuel b o ≡ elements more b o)
+        → (it : Option Step) → element tag rest out ≡ it
+        → elim it [ None ↦ None | Some next ↦ elements fuel next.0 next.1 ]
+        ≡ elim it [ None ↦ None | Some next ↦ elements more next.0 next.1 ]
+    go again None _ = refl
+    go again (Some next) is =
+        let less = (shrinks tag rest out next is).0 in
+        again next.0 next.1 (omega (less, few)) (omega (less, few'))
+
+pub run-nil : (out : List ℕ) → run [] out ≡ Some out
+unfolding elements
+run-nil out = refl
+
+pub run-step : (tag : ℕ) (rest out : List ℕ) (next : Step)
+    → element tag rest out ≡ Some next
+    → run (tag ∷ rest) out ≡ run next.0 next.1
+unfolding elements
+run-step tag rest out next is =
+    rw is (any_fuel (length next.0) (length rest) next.0 next.1 (shrinks tag rest out next is).0 omega)
+
+pub run-fails : (tag : ℕ) (rest out : List ℕ) → element tag rest out ≡ None → run (tag ∷ rest) out ≡ None
+unfolding elements
+run-fails tag rest out is = rw is refl
+
+pub elements-grow : (fuel : ℕ) (bytes out all : List ℕ) → elements fuel bytes out ≡ Some all → length out ≤ length all
+unfolding elements
+elements-grow fuel [] out all is = grind_qf only (is)
+elements-grow zero (tag ∷ rest) out all is = absurd (cc only is)
+elements-grow (suc fuel) (tag ∷ rest) out all is =
+    go (λ b o. elements-grow fuel b o all) (element tag rest out) refl is
+  where
+    go : ((b o : List ℕ) → elements fuel b o ≡ Some all → length o ≤ length all)
+        → (it : Option Step) → element tag rest out ≡ it
+        → elim it [ None ↦ None | Some next ↦ elements fuel next.0 next.1 ] ≡ Some all
+        → length out ≤ length all
+    go again None _ wrong = absurd (cc only wrong)
+    go again (Some next) is right =
+        let more = (shrinks tag rest out next is).1 in
+        let end = again next.0 next.1 right in
+        omega (more, end)
+
+-- ---- For the decoder's loop
+
+pub at_step : (src out : List ℕ) (s tag : ℕ) (next : Step)
+    → get_elem? src s ≡ Some tag
+    → element tag (drop (s + 1) src) out ≡ Some next
+    → run (drop s src) out ≡ run next.0 next.1
+at_step src out s tag next here is =
+    ap (λ l. run l out) (drop_next src s here) ∙ run-step tag (drop (s + 1) src) out next is
+
+-- After an error, no output has the stated length.
+pub at_error : (src out all : List ℕ) (s tag room : ℕ)
+    → get_elem? src s ≡ Some tag
+    → ((next : Step) → element tag (drop (s + 1) src) out ≡ Some next → room < length next.1)
+    → run (drop s src) out ≡ Some all
+    → length all ≢ room
+at_error src out all s tag room here refused is same = go (element tag (drop (s + 1) src) out) refl
+  where
+    whole : run (tag ∷ drop (s + 1) src) out ≡ Some all
+    whole = ap (λ l. run l out) (sym (drop_next src s here)) ∙ is
+    go : (it : Option Step) → element tag (drop (s + 1) src) out ≡ it → ⊥
+    go None wrong = absurd (cc only (whole, run-fails tag (drop (s + 1) src) out wrong))
+    go (Some next) right =
+        let over = refused next right in
+        let more = elements-grow (length next.0) next.0 next.1 all
+            (sym (run-step tag (drop (s + 1) src) out next right) ∙ whole) in
+        absurd (omega (over, more, same))
+
+-- ---- A literal in the output
+
+pub literal_written : (len count s d : ℕ) (src dst new : List ℕ)
+    → len ≤ count → s + count ≤ length src → d + count ≤ length dst
+    → new ≡ take d dst ++ (take count (drop s src) ++ drop (d + count) dst)
+    → literal len (drop s src) (take d dst) ≡ Some (drop (s + len) src, take (d + len) new)
+literal_written len count s d src dst new most in_src in_dst is =
+    let fits : leb len (length (drop s src)) ≡ true = grind only (length-drop s src, most, in_src) in
+    let front : length (take d dst) ≡ d = length-take_of_le d dst (omega in_dst) in
+    let piece : length (take count (drop s src)) ≡ count =
+      length-take_of_le count (drop s src) (rw (length-drop s src) (omega in_src)) in
+    let rest : d + len - length (take d dst) ≡ len = omega front in
+    let least : min len count ≡ len = grind only most in
+    let new_front : take (d + len) new ≡ take d dst ++ take len (drop s src) =
+      ap (take (d + len)) is
+      ∙ take-append (d + len) (take d dst) (take count (drop s src) ++ drop (d + count) dst)
+      ∙ ap (λ l. l ++ take (d + len - length (take d dst)) (take count (drop s src) ++ drop (d + count) dst))
+          (take_of_length-le (take d dst) {i = d + len} (omega front))
+      ∙ ap (λ n. take d dst ++ take n (take count (drop s src) ++ drop (d + count) dst)) rest
+      ∙ ap (λ l. take d dst ++ l)
+          (take-append_of_le len (take count (drop s src)) (drop (d + count) dst) (omega (piece, most))
+            ∙ take-take len count (drop s src) ∙ ap (λ n. take n (drop s src)) least) in
+    rw (fits, drop-drop len s src, new_front) refl
+
+-- ---- One element by its tag
+
+pub short_literal : (tag : ℕ) (rest out : List ℕ)
+    → tag % 4 ≡ 0 → tag / 4 < 60 → element tag rest out ≡ literal (tag / 4 + 1) rest out
+unfolding element
+short_literal tag rest out kind short =
+    let test : ltb (tag / 4) 60 ≡ true = grind only short in rw (kind, test) refl
+
+pub long_literal : (tag : ℕ) (rest out : List ℕ)
+    → tag % 4 ≡ 0 → 60 ≤ tag / 4
+    → element tag rest out
+    ≡ cond (leb (tag / 4 - 59) (length rest))
+        (literal (little_endian (take (tag / 4 - 59) rest) + 1) (drop (tag / 4 - 59) rest) out) None
+unfolding element
+long_literal tag rest out kind long =
+    let test : ltb (tag / 4) 60 ≡ false = grind only long in rw (kind, test) refl
+
+-- What the tag of a copy says
+abbrev pub CopyTag : (tag width len high : ℕ) → Type 0
+CopyTag tag width len high =
+    ((tag % 4 ≡ 1) × (width ≡ 1) × (len ≡ tag / 4 % 8 + 4) × (high ≡ tag / 32 * 256))
+    ⊎ ((tag % 4 ≡ 2) × (width ≡ 2) × (len ≡ tag / 4 + 1) × (high ≡ 0))
+    ⊎ ((tag % 4 ≡ 3) × (width ≡ 4) × (len ≡ tag / 4 + 1) × (high ≡ 0))
+
+pub any_copy : (tag width len high : ℕ) (rest out : List ℕ)
+    → CopyTag tag width len high
+    → element tag rest out
+    ≡ cond (leb width (length rest))
+        (copy len (high + little_endian (take width rest)) (drop width rest) out) None
+unfolding element
+any_copy tag width len high rest out (inl (kind, w, l, h)) = rw (kind, w, l, h) refl
+any_copy tag width len high rest out (inr (inl (kind, w, l, h))) =
+    let zero-plus : 0 + little_endian (take 2 rest) ≡ little_endian (take 2 rest) = omega in
+    rw (kind, w, l, h, zero-plus) refl
+any_copy tag width len high rest out (inr (inr (kind, w, l, h))) =
+    let zero-plus : 0 + little_endian (take 4 rest) ≡ little_endian (take 4 rest) = omega in
+    rw (kind, w, l, h, zero-plus) refl
+
+-- If the number is cut short, there is no element.
+pub cut_short : (width s : ℕ) (src : List ℕ) (it : Option Step)
+    → length src - s < width → cond (leb width (length (drop s src))) it None ≡ None
+cut_short width s src it short =
+    let test : leb width (length (drop s src)) ≡ false = grind only (short, length-drop s src) in rw test refl
+
+pub not_cut : (width s : ℕ) (src : List ℕ) (it : Option Step)
+    → width ≤ length src - s → cond (leb width (length (drop s src))) it None ≡ it
+not_cut width s src it enough =
+    let test : leb width (length (drop s src)) ≡ true = grind only (enough, length-drop s src) in rw test refl
+
+pub copy_fits : (len offset : ℕ) (rest out : List ℕ)
+    → 1 ≤ offset → offset ≤ length out → copy len offset rest out ≡ Some (rest, copied len offset out)
+copy_fits len offset rest out some_offset back =
+    let one : leb 1 offset ≡ true = grind only some_offset in
+    let two : leb offset (length out) ≡ true = grind only back in
+    rw (one, two) refl
+
+pub copy_refused : (len offset room : ℕ) (rest out : List ℕ) (next : Step)
+    → (offset ≡ 0) ⊎ (length out < offset) ⊎ (room < length out + len)
+    → copy len offset rest out ≡ Some next
+    → room < length next.1
+copy_refused len offset room rest out next why is = go (leb 1 offset && leb offset (length out)) refl is
+  where
+    go : (test : Bool) → (leb 1 offset && leb offset (length out)) ≡ test
+        → cond test (Some (rest, copied len offset out)) None ≡ Some next → room < length next.1
+    go false _ wrong = absurd (cc only wrong)
+    go true ok right =
+        let output : copied len offset out ≡ next.1 = grind only right in
+        let size : length next.1 ≡ length out + len = ap length (sym output) ∙ length-copied len offset out in
+        elim why [
+          inl none ↦ absurd (grind only (ok, none))
+        | inr (inl far) ↦ absurd (grind only (ok, far))
+        | inr (inr long) ↦ omega (size, long)
+        ]

@@ -1,0 +1,67 @@
+// Copyright 2026 The snap-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Reading and writing several bytes in one step.
+
+use std::simd::Simd;
+
+/// The four bytes from `bytes[at]` as a number, lowest first.
+#[inline(always)]
+pub(crate) fn load32(bytes: &[u8], at: usize) -> u32
+    requires { at + 4 ≤ length bytes.now }
+    ensures { result ≡ specs.little_endian (take 4 (drop at bytes.now)) }
+{
+    match bytes.split_at(at).1.first_chunk::<4>() {
+        Some(chunk) => u32::from_le_bytes(*chunk),
+        None => 0,
+    }
+}
+
+/// The eight bytes from `bytes[at]` as a number, lowest first.
+#[inline(always)]
+pub(crate) fn load64(bytes: &[u8], at: usize) -> u64
+    requires { at + 8 ≤ length bytes.now }
+    ensures { result ≡ specs.little_endian (take 8 (drop at bytes.now)) }
+{
+    match bytes.split_at(at).1.first_chunk::<8>() {
+        Some(chunk) => u64::from_le_bytes(*chunk),
+        None => 0,
+    }
+}
+
+/// Writes 16 bytes of `from` over those of `to`.
+#[inline(always)]
+pub(crate) fn put16(to: &mut [u8], to_at: usize, from: &[u8], from_at: usize)
+    requires { (to_at + 16 ≤ length to.old) × (from_at + 16 ≤ length from.now) }
+    ensures {
+        to.new ≡ take to_at to.old ++ (take 16 (drop from_at from.now) ++ drop (to_at + 16) to.old)
+    }
+{
+    let chunk: Simd<u8, 16> = Simd::from_slice(from.split_at(from_at).1);
+    chunk.copy_to_slice(to.split_at_mut(to_at).1);
+}
+
+/// Copies 16 bytes to another place of the same slice. It reads all of them before it writes one.
+#[inline(always)]
+pub(crate) fn move16(bytes: &mut [u8], from_at: usize, to_at: usize)
+    requires { (to_at + 16 ≤ length bytes.old) × (from_at + 16 ≤ length bytes.old) }
+    ensures {
+        bytes.new ≡ take to_at bytes.old ++ (take 16 (drop from_at bytes.old) ++ drop (to_at + 16) bytes.old)
+    }
+{
+    let chunk: Simd<u8, 16> = Simd::from_slice(bytes.split_at(from_at).1);
+    chunk.copy_to_slice(bytes.split_at_mut(to_at).1);
+}
+
+/// Writes `len` bytes of `from` over those of `to`.
+#[inline(always)]
+pub(crate) fn put(to: &mut [u8], to_at: usize, from: &[u8], from_at: usize, len: usize)
+    requires { (to_at + len ≤ length to.old) × (from_at + len ≤ length from.now) }
+    ensures {
+        to.new ≡ take to_at to.old ++ (take len (drop from_at from.now) ++ drop (to_at + len) to.old)
+    }
+{
+    let (chunk, _) = from.split_at(from_at).1.split_at(len);
+    let (place, _) = to.split_at_mut(to_at).1.split_at_mut(len);
+    place.copy_from_slice(chunk);
+}

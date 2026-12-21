@@ -1,0 +1,12 @@
+{
+  "name": "snap-rattle",
+  "version": "0.1.0",
+  "description": "Use snap-rattle, proved Snappy compression for Rattle: the raw format, the framing format and its CRC-32C, with a decoder that computes exactly the function which the format defines.",
+  "author": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/jiayaoqijia/snap-rattle",
+  "repository": "https://github.com/jiayaoqijia/snap-rattle"
+}

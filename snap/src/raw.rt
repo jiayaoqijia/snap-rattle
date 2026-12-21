@@ -1,0 +1,7 @@
+// Copyright 2026 The snap-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The raw format: one block with one stated length.
+
+pub use crate::compress::{Encoder, max_compress_len};
+pub use crate::decompress::{Decoder, decompress_len};

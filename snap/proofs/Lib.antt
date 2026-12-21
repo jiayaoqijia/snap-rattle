@@ -1,0 +1,1831 @@
+-- Copyright 2026 The snap-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The answers to the goals that the default tactic leaves.
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+pub mod Checksums
+pub mod Codes
+pub mod Elements
+pub mod Examples
+pub mod Framing
+pub mod Pieces
+pub mod Preamble
+pub mod Repeating
+pub mod Tables
+pub mod Writing
+
+use Rattle.snap.crate.needs
+from Rattle.snap.crate.needs use
+    frame-compress_vec-blocks-init-goal,
+    frame-compress_vec-blocks-preserved-goal,
+    frame-compress_vec-returns-goal,
+    frame-compress_vec-returns-then-is_empty-goal,
+    frame-decompress_vec-chunks-preserved-goal,
+    frame-decompress_vec-returns-clause-decodes-goal,
+    frame-decompress_vec-returns-in-Err-clause-refuses-goal,
+    frame-decompress_vec-returns-then-kind-ne255-clause-refuses-goal,
+    frame-decompress_vec-returns-then-len-gt76490-clause-refuses-goal,
+    frame-decompress_vec-returns-then-len-lt4-clause-refuses-goal,
+    frame-read_chunk-returns-clause-reads-goal,
+    frame-read_chunk-returns-clause-refuses-goal,
+    frame-read_chunk-returns-in-Err-clause-refuses-goal,
+    frame-read_chunk-returns-then-body-eq89-clause-reads-goal,
+    frame-read_chunk-returns-then-kind-eq1-clause-reads-goal,
+    frame-read_chunk-returns-then-kind-eq1-clause-refuses-goal,
+    frame-read_chunk-returns-then-kind-eq255-clause-refuses-goal,
+    frame-read_chunk-returns-then-kind-ge128-clause-reads-goal,
+    frame-read_chunk-returns-then-kind-lt128-clause-refuses-goal,
+    frame-read_chunk-returns-then-len-gt65536-clause-refuses-goal,
+    frame-read_chunk-returns-then-len-lt4-clause-refuses-goal,
+    frame-read_chunk-returns-then-len-ne6-clause-refuses-goal,
+    frame-read_chunk-returns-then-size-gt65536-clause-refuses-goal,
+    frame-write_chunk-returns-goal,
+    compress-compress_block-copies-init-goal, compress-compress_block-copies-preserved-goal,
+    compress-compress_block-matches-init-goal, compress-compress_block-matches-preserved-goal,
+    compress-compress_block-matches-smaller-goal, compress-compress_block-returns-clause-before-goal,
+    compress-compress_block-returns-clause-code-goal, compress-emit_copy-long-init-goal,
+    compress-emit_copy-long-preserved-goal, compress-emit_copy-returns-clause-before-goal,
+    compress-emit_copy-returns-clause-code-goal, compress-emit_copy2-returns-clause-before-goal,
+    compress-emit_copy2-returns-clause-code-goal, compress-emit_literal-returns-clause-before-goal,
+    compress-emit_literal-returns-clause-code-goal, compress-extend_match-bytes-preserved-goal,
+    compress-extend_match-returns-then-differ-ne0-goal, compress-extend_match-words-preserved-goal,
+    compress-find_match-returns-then-load32-load32-goal, compress-impl-Encoder-compress-blocks-init-goal,
+    compress-impl-Encoder-compress-blocks-preserved-goal, compress-impl-Encoder-compress-returns-clause-encodes-goal,
+    compress-table_size-returns-goal, compress-write_length-digits-preserved-goal,
+    compress-write_length-returns-clause-code-goal, crc32-entry-returns-goal,
+    crc32-register-loop-byte-preserved-goal, crc32-register-loop-rest-preserved-goal,
+    bytes-load32-returns-goal, bytes-load64-returns-goal, bytes-move16-returns-goal, bytes-put-returns-goal,
+    bytes-put16-returns-goal, decompress-copy-bytes-preserved-goal, decompress-copy-long-preserved-goal,
+    decompress-copy-returns-clause-steps-goal, decompress-copy-short-preserved-goal,
+    decompress-decompress_len-returns-then-is_empty-clause-stated-goal, decompress-element-prove-goal, decompress-element-returns-clause-refuses-goal,
+    decompress-element-returns-clause-steps-goal, decompress-element-returns-then-kind-eq0-clause-refuses-goal,
+    decompress-element-returns-then-kind-eq0-clause-steps-goal,
+    decompress-element-returns-then-len-width-2-clause-refuses-goal,
+    decompress-element-returns-then-len-width-clause-refuses-goal,
+    decompress-element-returns-then-short-lt60-clause-refuses-goal,
+    decompress-element-returns-then-short-lt60-clause-steps-goal, decompress-elements-elements-preserved-goal,
+    decompress-elements-returns-clause-decodes-goal, decompress-elements-returns-in-Err-clause-refuses-goal,
+    decompress-elements-returns-then-d-len-clause-refuses-goal,
+    decompress-impl-Decoder-decompress-returns-clause-decodes-goal,
+    decompress-impl-Decoder-decompress-returns-clause-keeps-goal,
+    decompress-impl-Decoder-decompress-returns-clause-refuses-goal,
+    decompress-impl-Decoder-decompress-returns-in-Err-clause-refuses-goal,
+    decompress-impl-Decoder-decompress-returns-then-is_empty-clause-refuses-goal,
+    decompress-impl-Decoder-decompress-split_at-requires-goal,
+    decompress-impl-Decoder-decompress_vec-returns-in-Err-clause-refuses-goal,
+    decompress-literal-returns-clause-steps-goal, decompress-number-returns-goal,
+    decompress-number-returns-then-len-ge4-goal, decompress-preamble-bytes-preserved-goal,
+    decompress-preamble-returns-clause-refused-goal, decompress-preamble-returns-then-b-lt128-clause-stated-goal,
+    decompress-preamble-returns-then-n-gt4294967295-clause-refused-goal
+from Rattle.snap.crate.proofs.Checksums use no_more, one_more as one_more_byte, sixteen
+from Rattle.snap.crate.proofs.Codes use
+    adds-before, adds-code, append_one, copies-append, copies-nil, copy-1, copy-2, empty_code, encodes-nil, still
+use Rattle.snap.crate.proofs.Tables as tables
+from Rattle.snap.crate.proofs.Writing use
+    Done, Header, SameTo, bound_is, content_written, copy_done, copies_after, digit_room, each_same, encodes_after, last_digit, literal_code,
+    literal_done, literal_most, match_after, more_same, next_digit, same_before, same_piece, table_fits, take_piece, three_written, two_written,
+    whole_block
+from Rattle.snap.crate.proofs.Elements use
+    CopyTag, any_copy, at_error, at_step, copy_fits, copy_refused, cut_short, literal_written, long_literal, not_cut,
+    run-nil, short_literal, shrinks
+from Rattle.snap.crate.proofs.Pieces use
+    bytes-drop, masked_number, one_byte, over, same_number, three_bytes, two_bytes
+from Rattle.snap.crate.proofs.Framing use
+    Content, bad_chunk, chunk-content, chunk-content-fails, chunk-reserved, chunk-skipped, chunk-start,
+    chunk-start-fails, chunk_written, next_chunk, nothing_left, short_chunk, six_bytes, start_written, started,
+    stream-nil, three_more, unframed-nil, with_start, wrong_start
+from Rattle.snap.crate.proofs.Preamble use
+    accepted, decompresses, fails, front_only, last_byte, middle_byte, missing, no_byte, no_preamble,
+    preamble-nil, preamble-size, stated, too_long
+from Rattle.snap.crate.proofs.Repeating use finished, moved, one_more, start, twice
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+from Rattle.snap.specs.Lemmas use decompress-nil, decompress-sized
+from Rattle.snap.specs use
+    checksum, chunk, magic, stream, unframed
+from Rattle.snap.specs use Copies, Encodes, Step, copied, copy, decompress, element, literal,
+    little_endian, max_compress_len, preamble, register, run, varint
+from native.Bits use bit_and-two-pow-sub-one, bit_xor-eq-zero_iff
+from native.List use drop-drop, drop_of_length-le, length-drop, length-take_of_le, drop_left, length-append, length-take, take-add, take-length, take-take, take_left
+from Rattle.core.specs.Numbers.Bits use TrailingZeros
+from native.Nat use mul-le-mul, pow-suc
+
+pub ruleset default_tactic = (auto, no_more)
+
+-- ---- bytes
+
+pub bytes-load32-returns {𝓁} : bytes-load32-returns-goal {𝓁}
+bytes-load32-returns known =
+    elim known.match-first_chunk.branch [
+      inl way ↦ grind (way.value-is, way.in-Some.is, way.from_le_bytes.ensures.value,
+        same_number way.in-Some.field-0.now, known.first_chunk.ensures.value, known.split_at.ensures.rest)
+    | inr way ↦ absurd (grind (way.in-None.is, known.first_chunk.ensures.value, known.split_at.ensures.rest, lengths))
+    ]
+
+pub bytes-load64-returns {𝓁} : bytes-load64-returns-goal {𝓁}
+bytes-load64-returns known =
+    elim known.match-first_chunk.branch [
+      inl way ↦ grind (way.value-is, way.in-Some.is, way.from_le_bytes.ensures.value,
+        same_number way.in-Some.field-0.now, known.first_chunk.ensures.value, known.split_at.ensures.rest)
+    | inr way ↦ absurd (grind (way.in-None.is, known.first_chunk.ensures.value, known.split_at.ensures.rest, lengths))
+    ]
+
+pub bytes-put16-returns {𝓁} : bytes-put16-returns-goal {𝓁}
+bytes-put16-returns known =
+    known.end-to ∙ known.split_at_mut.ensures.writes_back
+    ∙ over known.args.to.old known.args.to_at _ 16 _ _
+        (known.end-value.0 ∙ known.split_at_mut.ensures.front)
+        (known.end-value.1.0 ∙ known.copy_to_slice.ensures.value
+          ∙ rw (known.from_slice-chunk.ensures.value, known.split_at.ensures.rest, known.split_at_mut.ensures.rest) refl)
+
+pub bytes-move16-returns {𝓁} : bytes-move16-returns-goal {𝓁}
+bytes-move16-returns known =
+    known.end-bytes ∙ known.split_at_mut.ensures.writes_back
+    ∙ over known.args.bytes.old known.args.to_at _ 16 _ _
+        (known.end-value.0 ∙ known.split_at_mut.ensures.front)
+        (known.end-value.1.0 ∙ known.copy_to_slice.ensures.value
+          ∙ rw (known.from_slice-chunk.ensures.value, known.split_at.ensures.rest, known.split_at_mut.ensures.rest) refl)
+
+pub bytes-put-returns {𝓁} : bytes-put-returns-goal {𝓁}
+bytes-put-returns known =
+    known.end-to ∙ known.split_at_mut.ensures.writes_back
+    ∙ over known.args.to.old known.args.to_at _ known.args.len _ _
+        (known.end-value-field-0 ∙ known.split_at_mut.ensures.front)
+        (known.end-value-field-1 ∙ known.split_at_mut-place.ensures.writes_back
+          ∙ rw (known.end-place, known.end-value-field-1-2, known.copy_from_slice.ensures.value,
+              known.split_at-chunk.ensures.front, known.split_at.ensures.rest, known.split_at_mut-place.ensures.rest,
+              known.split_at_mut.ensures.rest) refl)
+
+-- ---- decompress: the preamble
+
+below : (n scale b : ℕ) → n < scale → b < 256 → n + (b - 128) * scale < scale * 128
+below n scale b small byte =
+    let most : (b - 128) * scale ≤ 127 * scale = mul-le-mul omega omega in omega (most, small)
+
+pub decompress-preamble-returns-then-b-lt128-clause-stated {𝓁} :
+    decompress-preamble-returns-then-b-lt128-clause-stated-goal {𝓁}
+decompress-preamble-returns-then-b-lt128-clause-stated known it is =
+    let whole = last_byte known.bytes.n known.bytes.scale known.bytes.i known.element-input.value known.args.input.now
+      known.if-i-lt5.is known.element-input.is known.if-b-lt128.is known.bytes.invariant.4 in
+    let ok : preamble known.args.input.now ≡ Some (known.n.result, known.bytes.i + 1) =
+      accepted known.args.input.now known.n.result (known.bytes.i + 1) (rw known.n.is whole) known.if-n-gt4294967295.is in
+    grind only (ok, is)
+
+pub decompress-preamble-returns-then-n-gt4294967295-clause-refused {𝓁} :
+    decompress-preamble-returns-then-n-gt4294967295-clause-refused-goal {𝓁}
+decompress-preamble-returns-then-n-gt4294967295-clause-refused known _ _ =
+    let whole = last_byte known.bytes.n known.bytes.scale known.bytes.i known.element-input.value known.args.input.now
+      known.if-i-lt5.is known.element-input.is known.if-b-lt128.is known.bytes.invariant.4 in
+    too_long known.args.input.now known.n.result (known.bytes.i + 1) (rw known.n.is whole) known.if-n-gt4294967295.is
+
+pub decompress-preamble-bytes-preserved {𝓁} : decompress-preamble-bytes-preserved-goal {𝓁}
+decompress-preamble-bytes-preserved known =
+    let inv = known.bytes.invariant in
+    let next = middle_byte known.bytes.n known.bytes.scale known.bytes.i known.element-input.value
+      known.args.input.now known.if-i-lt5.is known.element-input.is known.if-b-lt128.is inv.4 in
+    let power : 128 ^ suc known.bytes.i ≡ 128 ^ known.bytes.i * 128 = pow-suc 128 known.bytes.i in
+    rw (known.n.is, known.scale.is, known.i.is)
+      (omega known.if-i-lt5.is,
+        grind only (known.if-i-len.is, known.len.ensures.value),
+        ap (λ p. p * 128) inv.2 ∙ sym power ∙ ap (λ k. 128 ^ k) omega,
+        below known.bytes.n known.bytes.scale known.element-input.value inv.3 known.ranges-b.b,
+        next)
+
+pub decompress-preamble-returns-clause-refused {𝓁} : decompress-preamble-returns-clause-refused-goal {𝓁}
+decompress-preamble-returns-clause-refused known _ _ =
+    missing known.args.input.now
+      (no_byte known.bytes.n known.bytes.scale known.bytes.i known.args.input.now
+        (elim known.not-then-i-len.branch [
+          inl way ↦ inl (grind only (way.if-i-len.is, known.len.ensures.value))
+        | inr way ↦ inr way.if-i-lt5.is
+        ])
+        known.bytes.invariant.4)
+
+-- ---- decompress: a literal and a copy
+
+pub decompress-literal-returns-clause-steps {𝓁} : decompress-literal-returns-clause-steps-goal {𝓁}
+decompress-literal-returns-clause-steps known it is =
+    let len = known.args.len in
+    let s = known.args.s in
+    let d = known.args.d in
+    let in_src : s + len ≤ length known.args.src.now =
+      grind only (known.if-len-len.is, known.len.ensures.value, known.requires.0) in
+    let in_dst : d + len ≤ length known.args.dst.old =
+      grind only (known.if-len-len-else-len-len.is, known.len-else-len-len.ensures.value, known.requires.1) in
+    let written : literal len (drop s known.args.src.now) (take d known.args.dst.old)
+        ≡ Some (drop (s + len) known.args.src.now, take (d + len) known.args.dst.new) =
+      elim known.after-if-len-le16.branch [
+        inl way ↦
+          literal_written len 16 s d known.args.src.now known.args.dst.old known.args.dst.new way.if-len-le16.is
+            (grind only (way.if-len-ge16.is, way.len-then-len-le16.ensures.value, known.requires.0))
+            (grind only (way.if-len-ge16-then-len-ge16.is, way.len-then-len-ge16.ensures.value, known.requires.1))
+            (known.end-dst ∙ way.dst-is ∙ way.put16.ensures.value)
+      | inr way ↦
+          literal_written len len s d known.args.src.now known.args.dst.old known.args.dst.new omega in_src in_dst
+            (known.end-dst ∙ way.dst-is ∙ way.put.ensures.value)
+      ] in
+    let same : it ≡ (s + len, d + len) = grind only is in
+    rw same (written, omega, in_src, in_dst)
+
+pub decompress-copy-short-preserved {𝓁} : decompress-copy-short-preserved-goal {𝓁}
+decompress-copy-short-preserved known =
+    let inv = known.short.invariant in
+    let some_offset : 1 ≤ known.args.offset = omega (known.if-offset-eq0.is) in
+    let room : known.args.d + known.short.i + 16 ≤ length known.short.dst =
+      grind only (known.if-len-len-2.is, known.len-2.ensures.value, known.short.dst-keeps_length, known.if-i-len.is) in
+    rw (known.i.is, known.step.is)
+      ((omega inv.0.0, twice known.short.step known.args.offset inv.0.1),
+        moved known.args.offset known.args.d known.short.i known.short.step known.short.step known.args.dst.old
+          known.short.dst known.borrow-move16.new some_offset known.if-d-offset.is room inv.0.1 (omega inv.0.0)
+          (omega known.if-step-lt16.is) omega inv.1 known.move16.ensures.value)
+
+pub decompress-copy-long-preserved {𝓁} : decompress-copy-long-preserved-goal {𝓁}
+decompress-copy-long-preserved known =
+    let inv = known.long.invariant in
+    let some_offset : 1 ≤ known.args.offset = omega (known.if-offset-eq0.is) in
+    let room : known.args.d + known.long.i + 16 ≤ length known.long.dst =
+      grind only (known.if-len-len-2.is, known.len-2.ensures.value, known.short.dst-keeps_length,
+        known.long.dst-keeps_length, known.long-test.is) in
+    rw known.i.is
+      (((λ _. inv.0.0 known.long-test.is), omega inv.0.1, inv.0.2),
+        moved known.args.offset known.args.d known.long.i known.short.step 16 known.args.dst.old
+          known.long.dst known.borrow-move16-then-len-len.new some_offset known.if-d-offset.is room inv.0.2 inv.0.1
+          omega (inv.0.0 known.long-test.is) inv.1 known.move16-then-len-len.ensures.value)
+
+pub decompress-copy-bytes-preserved {𝓁} : decompress-copy-bytes-preserved-goal {𝓁}
+decompress-copy-bytes-preserved known =
+    let inv = known.bytes.invariant in
+    rw known.i.is
+      (omega known.bytes-test.is,
+        one_more known.args.offset known.args.d known.bytes.i known.element-dst.value known.args.dst.old known.bytes.dst
+          (omega (known.if-offset-eq0.is)) known.if-d-offset.is
+          (at_bound known.bytes.dst (known.args.d + known.bytes.i) known.element-dst-2.is) inv.1 known.element-dst.is)
+
+pub decompress-copy-returns-clause-steps {𝓁} : decompress-copy-returns-clause-steps-goal {𝓁}
+decompress-copy-returns-clause-steps known next is =
+    let some_offset : 1 ≤ known.args.offset = omega (known.if-offset-eq0.is) in
+    let room : known.args.d + known.args.len ≤ length known.args.dst.old =
+      grind only (known.if-len-len.is, known.len.ensures.value, known.requires.0) in
+    let same : next ≡ known.args.d + known.args.len = grind only is in
+    let end : take (known.args.d + known.args.len) known.if-len-len-2.dst
+        ≡ copied known.args.len known.args.offset (take known.args.d known.args.dst.old) =
+      elim known.if-len-len-2.branch [
+        inl way ↦
+          rw way.dst-is
+            (finished known.args.offset known.args.d way.long.i known.args.len known.args.dst.old way.long.dst some_offset
+              known.if-d-offset.is room way.long-test.is way.long.invariant.1)
+      | inr way ↦
+          rw way.dst-is
+            (finished known.args.offset known.args.d way.bytes.i known.args.len known.args.dst.old way.bytes.dst some_offset
+              known.if-d-offset.is room way.bytes-test.is way.bytes.invariant.1)
+      ] in
+    rw (same, known.end-dst) (some_offset, known.if-d-offset.is, refl, room, end)
+
+-- ---- decompress: one element
+
+pub decompress-number-returns-then-len-ge4 {𝓁} : decompress-number-returns-then-len-ge4-goal {𝓁}
+decompress-number-returns-then-len-ge4 known =
+    ap (λ n. bit_and n known.mask.result) known.load32.ensures.value
+    ∙ masked_number known.args.width known.mask.result (drop known.args.s known.args.src.now) known.requires.1
+        known.requires.2 (subst (λ n. known.mask.result ≡ 1 * 2 ^ (8 * known.args.width) % n - 1) known.wide_words.address_space known.mask.is)
+        (bytes-drop known.args.s known.args.src.now known.ranges.src-items)
+
+pub decompress-number-returns {𝓁} : decompress-number-returns-goal {𝓁}
+decompress-number-returns known =
+    let src = known.args.src.now in
+    let s = known.args.s in
+    let few : known.args.width < 4 = grind only (known.if-len-ge4.is, known.len.ensures.value, known.requires.0) in
+    elim known.if-width-ge3.branch [
+      inl more ↦
+        elim known.if-width-ge2.branch [
+          inl way ↦
+            let three : known.args.width ≡ 3 = omega (few, more.if-width-ge3.is) in
+            rw (three, more.n-is, more.n-2.is, way.n-is, way.n-2.is, known.n.is)
+              (three_bytes src s known.element-src.value way.element-src-2.value more.element-src-2.value
+                known.element-src.is way.element-src-2.is more.element-src-2.is)
+        | inr way ↦ absurd (omega (way.if-width-ge2.is, more.if-width-ge3.is))
+        ]
+    | inr less ↦
+        elim known.if-width-ge2.branch [
+          inl way ↦
+            let two : known.args.width ≡ 2 = omega (less.if-width-ge3.is, way.if-width-ge2.is) in
+            rw (two, less.n-is, way.n-is, way.n-2.is, known.n.is)
+              (two_bytes src s known.element-src.value way.element-src-2.value known.element-src.is
+                way.element-src-2.is)
+        | inr way ↦
+            let one : known.args.width ≡ 1 = omega (way.if-width-ge2.is, known.requires.1) in
+            rw (one, less.n-is, way.n-is, known.n.is) (one_byte src s known.element-src.value known.element-src.is)
+        ]
+    ]
+
+low_bits : (tag kind : ℕ) → kind ≡ bit_and tag 3 → tag % 4 ≡ kind
+low_bits tag kind is = sym (is ∙ bit_and-two-pow-sub-one 2 tag)
+
+pub decompress-element-returns-then-short-lt60-clause-steps {𝓁} :
+    decompress-element-returns-then-short-lt60-clause-steps-goal {𝓁}
+decompress-element-returns-then-short-lt60-clause-steps known it is =
+    let gives = known.literal.ensures.steps it is in
+    let short : known.short.result ≡ known.args.tag / 4 = known.short.is in
+    (short_literal known.args.tag (drop known.args.s known.args.src.now) (take known.args.d known.args.dst.old)
+          (low_bits known.args.tag known.kind.result known.kind.is ∙ known.if-kind-eq0.is)
+          (omega (known.if-short-lt60.is, short))
+        ∙ rw (sym short, known.end-dst) gives.0,
+      gives.1, gives.2, gives.3)
+
+pub decompress-element-returns-then-short-lt60-clause-refuses {𝓁} :
+    decompress-element-returns-then-short-lt60-clause-refuses-goal {𝓁}
+decompress-element-returns-then-short-lt60-clause-refuses known e is next gives =
+    let short : known.short.result ≡ known.args.tag / 4 = known.short.is in
+    known.literal.ensures.refuses e is next
+      (rw short
+        (sym (short_literal known.args.tag (drop known.args.s known.args.src.now)
+            (take known.args.d known.args.dst.old)
+            (low_bits known.args.tag known.kind.result known.kind.is ∙ known.if-kind-eq0.is)
+            (omega (known.if-short-lt60.is, short)))
+          ∙ gives))
+
+pub decompress-element-returns-then-len-width-clause-refuses {𝓁} :
+    decompress-element-returns-then-len-width-clause-refuses-goal {𝓁}
+decompress-element-returns-then-len-width-clause-refuses known e is next gives =
+    let short : known.short.result ≡ known.args.tag / 4 = known.short.is in
+    let width : known.args.tag / 4 - 59 ≡ known.width.result = omega (short, known.width.is) in
+    let none =
+      long_literal known.args.tag (drop known.args.s known.args.src.now) (take known.args.d known.args.dst.old)
+          (low_bits known.args.tag known.kind.result known.kind.is ∙ known.if-kind-eq0.is)
+          (omega (known.if-short-lt60.is, short))
+      ∙ cut_short (known.args.tag / 4 - 59) known.args.s known.args.src.now _
+          (rw width (grind only (known.if-len-width.is, known.len.ensures.value))) in
+    absurd (cc only (none, gives))
+
+-- What a literal with its length in the next bytes is, in the code's words
+long_is : (tag short width number s : ℕ) (src out : List ℕ)
+    → tag % 4 ≡ 0 → short ≡ tag / 4 → 60 ≤ short → width ≡ short - 59 → width ≤ length src - s
+    → number ≡ little_endian (take width (drop s src))
+    → element tag (drop s src) out ≡ literal (number + 1) (drop (s + width) src) out
+long_is tag short width number s src out kind short_is long width_is enough number_is =
+    let same : tag / 4 - 59 ≡ width = omega (short_is, width_is) in
+    long_literal tag (drop s src) out kind (omega (short_is, long))
+    ∙ rw same (not_cut width s src _ enough ∙ rw (number_is, drop-drop width s src) refl)
+
+pub decompress-element-returns-then-kind-eq0-clause-steps {𝓁} :
+    decompress-element-returns-then-kind-eq0-clause-steps-goal {𝓁}
+decompress-element-returns-then-kind-eq0-clause-steps known it is =
+    let gives = known.literal-then-kind-eq0.ensures.steps it is in
+    (long_is known.args.tag known.short.result known.width.result known.number.result known.args.s
+          known.args.src.now (take known.args.d known.args.dst.old)
+          (low_bits known.args.tag known.kind.result known.kind.is ∙ known.if-kind-eq0.is) known.short.is
+          known.if-short-lt60.is known.width.is (grind only (known.if-len-width.is, known.len.ensures.value))
+          known.number.ensures.value
+        ∙ rw known.end-dst gives.0,
+      omega gives.1, gives.2, gives.3)
+
+pub decompress-element-returns-then-kind-eq0-clause-refuses {𝓁} :
+    decompress-element-returns-then-kind-eq0-clause-refuses-goal {𝓁}
+decompress-element-returns-then-kind-eq0-clause-refuses known e is next gives =
+    known.literal-then-kind-eq0.ensures.refuses e is next
+      (sym (long_is known.args.tag known.short.result known.width.result known.number.result known.args.s
+          known.args.src.now (take known.args.d known.args.dst.old)
+          (low_bits known.args.tag known.kind.result known.kind.is ∙ known.if-kind-eq0.is) known.short.is
+          known.if-short-lt60.is known.width.is (grind only (known.if-len-width.is, known.len.ensures.value))
+          known.number.ensures.value)
+        ∙ gives)
+
+copy_tag : (tag kind width len high : ℕ)
+    → kind ≡ bit_and tag 3 → ¬ (kind ≡ 0)
+    → ((kind ≡ 1) × (width ≡ 1) × (len ≡ bit_and (tag / 4) 7 + 4) × (high ≡ tag / 32 * 256))
+      ⊎ ((kind ≡ 2) × (width ≡ 2) × (len ≡ tag / 4 + 1) × (high ≡ 0))
+      ⊎ ((¬ (kind ≡ 1)) × (¬ (kind ≡ 2)) × (width ≡ 4) × (len ≡ tag / 4 + 1) × (high ≡ 0))
+    → CopyTag tag width len high
+copy_tag tag kind width len high is some_kind (inl (k, w, l, h)) =
+    inl (low_bits tag kind is ∙ k, w, l ∙ ap (λ n. n + 4) (bit_and-two-pow-sub-one 3 (tag / 4)), h)
+copy_tag tag kind width len high is some_kind (inr (inl (k, w, l, h))) = inr (inl (low_bits tag kind is ∙ k, w, l, h))
+copy_tag tag kind width len high is some_kind (inr (inr (n, n', w, l, h))) =
+    inr (inr (omega (low_bits tag kind is, some_kind, n, n'), w, l, h))
+
+pub decompress-element-prove {𝓁} : decompress-element-prove-goal {𝓁}
+decompress-element-prove known rest out =
+    any_copy known.args.tag known.if-kind-eq1.value-field-0 known.if-kind-eq1.value-field-1
+      known.if-kind-eq1.value-field-2 rest out
+      (copy_tag known.args.tag known.kind.result _ _ _ known.kind.is known.if-kind-eq0.is
+        (elim known.if-kind-eq1.branch [
+          inl way ↦ inl (way.if-kind-eq1.is, way.value-field-0-is, way.value-field-1-is, way.value-field-2-is)
+        | inr way ↦
+            elim way.if-kind-eq2.branch [
+              inl two ↦
+                inr (inl (two.if-kind-eq2.is, way.value-field-0-is ∙ two.value-field-0-is, way.value-field-1-is,
+                    way.value-field-2-is))
+            | inr four ↦
+                inr (inr (way.if-kind-eq1.is, four.if-kind-eq2.is, way.value-field-0-is ∙ four.value-field-0-is,
+                    way.value-field-1-is, way.value-field-2-is))
+            ]
+        ]))
+
+pub decompress-element-returns-then-len-width-2-clause-refuses {𝓁} :
+    decompress-element-returns-then-len-width-2-clause-refuses-goal {𝓁}
+decompress-element-returns-then-len-width-2-clause-refuses known e is next gives =
+    let none =
+      known.prove (drop known.args.s known.args.src.now) (take known.args.d known.args.dst.old)
+      ∙ cut_short known.if-kind-eq1.value-field-0 known.args.s known.args.src.now _
+          (grind only (known.if-len-width-2.is, known.len-2.ensures.value)) in
+    absurd (cc only (none, gives))
+
+-- What a copy is, in the code's words
+copy_is : (tag width len high number s : ℕ) (src out : List ℕ)
+    → ((rest out : List ℕ) → element tag rest out
+        ≡ cond (leb width (length rest)) (copy len (high + little_endian (take width rest)) (drop width rest) out) None)
+    → width ≤ length src - s
+    → number ≡ little_endian (take width (drop s src))
+    → element tag (drop s src) out ≡ copy len (high + number) (drop (s + width) src) out
+copy_is tag width len high number s src out says enough number_is =
+    says (drop s src) out ∙ not_cut width s src _ enough ∙ rw (number_is, drop-drop width s src) refl
+
+pub decompress-element-returns-clause-steps {𝓁} : decompress-element-returns-clause-steps-goal {𝓁}
+decompress-element-returns-clause-steps known it is =
+    elim known.match-copy.branch [
+      inl way ↦
+        let gives = known.copy.ensures.steps way.in-Ok.field-0 way.in-Ok.is in
+        let out = take known.args.d known.args.dst.old in
+        let same : it ≡ (known.args.s + known.if-kind-eq1.value-field-0, way.in-Ok.field-0) =
+          cc only (is, way.value-is) in
+        let enough : known.if-kind-eq1.value-field-0 ≤ length known.args.src.now - known.args.s =
+          grind only (known.if-len-width-2.is, known.len-2.ensures.value) in
+        let back : known.if-kind-eq1.value-field-2 + known.number-2.result ≤ length out =
+          subst (λ n. known.if-kind-eq1.value-field-2 + known.number-2.result ≤ n)
+            (sym (length-take_of_le _ known.args.dst.old known.requires.1)) gives.1 in
+        rw same
+          (copy_is known.args.tag known.if-kind-eq1.value-field-0 known.if-kind-eq1.value-field-1
+              known.if-kind-eq1.value-field-2 known.number-2.result known.args.s known.args.src.now out known.prove
+              enough known.number-2.ensures.value
+            ∙ copy_fits known.if-kind-eq1.value-field-1 (known.if-kind-eq1.value-field-2 + known.number-2.result) _ out
+                gives.0 back
+            ∙ ap (λ o. Some (drop (known.args.s + known.if-kind-eq1.value-field-0) known.args.src.now, o))
+                (sym gives.4 ∙ ap (take way.in-Ok.field-0) (sym known.end-dst)),
+            omega, omega (enough, known.requires.0), gives.3)
+    | inr way ↦ absurd (cc only (is, way.value-is))
+    ]
+
+pub decompress-element-returns-clause-refuses {𝓁} : decompress-element-returns-clause-refuses-goal {𝓁}
+decompress-element-returns-clause-refuses known e is next gives =
+    elim known.match-copy.branch [
+      inl way ↦ absurd (cc only (is, way.value-is))
+    | inr way ↦
+        let out = take known.args.d known.args.dst.old in
+        let size : length out ≡ known.args.d = length-take_of_le _ known.args.dst.old known.requires.1 in
+        let enough : known.if-kind-eq1.value-field-0 ≤ length known.args.src.now - known.args.s =
+          grind only (known.if-len-width-2.is, known.len-2.ensures.value) in
+        copy_refused known.if-kind-eq1.value-field-1 (known.if-kind-eq1.value-field-2 + known.number-2.result)
+          (length known.args.dst.old) (drop (known.args.s + known.if-kind-eq1.value-field-0) known.args.src.now) out next
+          (rw size (known.copy.ensures.refuses way.in-Err.field-0 way.in-Err.is))
+          (sym (copy_is known.args.tag known.if-kind-eq1.value-field-0 known.if-kind-eq1.value-field-1
+              known.if-kind-eq1.value-field-2 known.number-2.result known.args.s known.args.src.now out known.prove
+              enough known.number-2.ensures.value)
+            ∙ gives)
+    ]
+
+-- ---- decompress: all elements
+
+pub decompress-elements-returns-in-Err-clause-refuses {𝓁} : decompress-elements-returns-in-Err-clause-refuses-goal {𝓁}
+decompress-elements-returns-in-Err-clause-refuses known e is out whole =
+    let inv = known.elements.invariant in
+    at_error known.args.src.now (take known.elements.d known.elements.dst) out known.elements.s known.element-src.value
+      (length known.args.dst.old) known.element-src.is
+      (λ next gives. subst (λ n. n < length next.1) inv.2
+        (known.element.ensures.refuses known.in-Err.field-0 known.in-Err.is next gives))
+      (inv.3 ∙ whole)
+
+pub decompress-elements-elements-preserved {𝓁} : decompress-elements-elements-preserved-goal {𝓁}
+decompress-elements-elements-preserved known =
+    let inv = known.elements.invariant in
+    let gives = known.element.ensures.steps known.in-Ok.field-0 known.in-Ok.is in
+    let size : length known.borrow-element.new ≡ length known.elements.dst = known.borrow-element.length in
+    (gives.2, rw size gives.3, size ∙ inv.2,
+      sym (at_step known.args.src.now (take known.elements.d known.elements.dst) known.elements.s known.element-src.value _
+          known.element-src.is gives.0)
+        ∙ inv.3)
+
+at_end : (src out : List ℕ) (s d : ℕ) → length src ≤ s → run (drop s src) (take d out) ≡ run src []
+    → run src [] ≡ Some (take d out)
+at_end src out s d done so_far =
+    sym so_far ∙ ap (λ l. run l (take d out)) (drop_of_length-le src {i = s} done) ∙ run-nil (take d out)
+
+pub decompress-elements-returns-then-d-len-clause-refuses {𝓁} :
+    decompress-elements-returns-then-d-len-clause-refuses-goal {𝓁}
+decompress-elements-returns-then-d-len-clause-refuses known e is out whole same =
+    let inv = known.elements.invariant in
+    let done : length known.args.src.now ≤ known.elements.s =
+      grind only (known.elements-test.is, known.len.ensures.value) in
+    let all = at_end known.args.src.now known.elements.dst known.elements.s known.elements.d done inv.3 in
+    let output : out ≡ take known.elements.d known.elements.dst = cc only (all, whole) in
+    let size : length out ≡ known.elements.d =
+      ap length output ∙ length-take_of_le _ known.elements.dst inv.1 in
+    known.if-d-len.is (sym size ∙ same ∙ sym inv.2 ∙ sym known.len-2.ensures.value)
+
+pub decompress-elements-returns-clause-decodes {𝓁} : decompress-elements-returns-clause-decodes-goal {𝓁}
+decompress-elements-returns-clause-decodes known _ =
+    let inv = known.elements.invariant in
+    let done : length known.args.src.now ≤ known.elements.s =
+      grind only (known.elements-test.is, known.len.ensures.value) in
+    at_end known.args.src.now known.elements.dst known.elements.s known.elements.d done inv.3
+    ∙ ap Some
+        (ap (λ n. take n known.elements.dst) (known.if-d-len.is ∙ known.len-2.ensures.value)
+          ∙ take-length known.elements.dst ∙ sym known.end-dst)
+
+-- ---- decompress: a whole block
+
+no_bytes : (input : List ℕ) (test : Bool) → test ≡ eqb (length input) 0 → test ≡ true → input ≡ []
+no_bytes [] test is yes_it_is = refl
+no_bytes (b ∷ rest) test is yes_it_is = absurd (grind only (is, yes_it_is))
+
+pub decompress-decompress_len-returns-then-is_empty-clause-stated {𝓁} :
+    decompress-decompress_len-returns-then-is_empty-clause-stated-goal {𝓁}
+decompress-decompress_len-returns-then-is_empty-clause-stated known it is =
+    let none = no_bytes known.args.input.now known.is_empty.result known.is_empty.ensures.value known.if-is_empty.is in
+    absurd (cc only (ap preamble none, preamble-nil, is))
+
+pub decompress-impl-Decoder-decompress_vec-returns-in-Err-clause-refuses {𝓁} :
+    decompress-impl-Decoder-decompress_vec-returns-in-Err-clause-refuses-goal {𝓁}
+decompress-impl-Decoder-decompress_vec-returns-in-Err-clause-refuses known e is = go (preamble known.args.input.now) refl
+  where
+    go : (it : Option (ℕ × ℕ)) → preamble known.args.input.now ≡ it → decompress known.args.input.now ≡ None
+    go None none = no_preamble known.args.input.now none
+    go (Some it) some = absurd (cc only (known.decompress_len.ensures.stated it some, known.in-Err.is))
+
+pub decompress-impl-Decoder-decompress-returns-then-is_empty-clause-refuses {𝓁} :
+    decompress-impl-Decoder-decompress-returns-then-is_empty-clause-refuses-goal {𝓁}
+decompress-impl-Decoder-decompress-returns-then-is_empty-clause-refuses known e is =
+    let none = no_bytes known.args.input.now known.is_empty.result known.is_empty.ensures.value known.if-is_empty.is in
+    inl (ap decompress none ∙ decompress-nil)
+
+pub decompress-impl-Decoder-decompress-returns-in-Err-clause-refuses {𝓁} :
+    decompress-impl-Decoder-decompress-returns-in-Err-clause-refuses-goal {𝓁}
+decompress-impl-Decoder-decompress-returns-in-Err-clause-refuses known e is =
+    inl (no_preamble known.args.input.now (known.preamble.ensures.refused known.in-Err.field-0 known.in-Err.is))
+
+pub decompress-impl-Decoder-decompress-split_at-requires {𝓁} :
+    decompress-impl-Decoder-decompress-split_at-requires-goal {𝓁}
+decompress-impl-Decoder-decompress-split_at-requires known =
+    (preamble-size known.args.input.now known.in-Ok.field-0
+        (known.preamble.ensures.stated known.in-Ok.field-0 known.in-Ok.is)).0
+
+pub decompress-impl-Decoder-decompress-returns-clause-decodes {𝓁} :
+    decompress-impl-Decoder-decompress-returns-clause-decodes-goal {𝓁}
+decompress-impl-Decoder-decompress-returns-clause-decodes known n is =
+    elim known.match-elements.branch [
+      inl way ↦
+        let it = known.in-Ok.field-0 in
+        let old = known.args.output.old in
+        let same : n ≡ it.0 = cc only (is, way.value-is) in
+        let room : it.0 ≤ length old = grind only (known.if-stated-len.is, known.len.ensures.value) in
+        let says = known.preamble.ensures.stated it known.in-Ok.is in
+        let size : length known.borrow-elements.new ≡ it.0 =
+          known.elements.ensures.keeps ∙ ap length known.split_at_mut-dst.ensures.front ∙ length-take_of_le _ old room in
+        let whole : known.args.output.new ≡ known.borrow-elements.new ++ drop it.0 old =
+          known.end-output ∙ known.split_at_mut-dst.ensures.writes_back
+          ∙ ap (λ l. l ++ known.split_at_mut-dst.result.1.new) known.end-dst
+          ∙ ap (λ l. known.borrow-elements.new ++ l) (known.end-value-field-1 ∙ known.split_at_mut-dst.ensures.rest) in
+        let gives : run (drop it.1 known.args.input.now) [] ≡ Some known.borrow-elements.new =
+          ap (λ l. run l []) (sym known.split_at.ensures.rest) ∙ known.elements.ensures.decodes way.in-Ok-elements.is in
+        rw (same, whole)
+          (decompresses known.args.input.now known.borrow-elements.new it says gives size
+              ∙ ap Some (sym (front_only it.0 old known.borrow-elements.new room size).0),
+            room)
+    | inr way ↦ absurd (cc only (is, way.value-is))
+    ]
+
+pub decompress-impl-Decoder-decompress-returns-clause-refuses {𝓁} :
+    decompress-impl-Decoder-decompress-returns-clause-refuses-goal {𝓁}
+decompress-impl-Decoder-decompress-returns-clause-refuses known e is =
+    elim known.match-elements.branch [
+      inl way ↦ absurd (cc only (is, way.value-is))
+    | inr way ↦
+        let it = known.in-Ok.field-0 in
+        let old = known.args.output.old in
+        let room : it.0 ≤ length old = grind only (known.if-stated-len.is, known.len.ensures.value) in
+        let size : length known.split_at_mut-dst.result.0.old ≡ it.0 =
+          ap length known.split_at_mut-dst.ensures.front ∙ length-take_of_le _ old room in
+        inl (fails known.args.input.now it (known.preamble.ensures.stated it known.in-Ok.is)
+            (λ out gives same.
+              known.elements.ensures.refuses way.in-Err-elements.field-0 way.in-Err-elements.is out
+                (ap (λ l. run l []) known.split_at.ensures.rest ∙ gives) (same ∙ sym size)))
+    ]
+
+pub decompress-impl-Decoder-decompress-returns-clause-keeps {𝓁} :
+    decompress-impl-Decoder-decompress-returns-clause-keeps-goal {𝓁}
+decompress-impl-Decoder-decompress-returns-clause-keeps known =
+    let it = known.in-Ok.field-0 in
+    let old = known.args.output.old in
+    let room : it.0 ≤ length old = grind only (known.if-stated-len.is, known.len.ensures.value) in
+    let says = known.preamble.ensures.stated it known.in-Ok.is in
+    let size : length known.borrow-elements.new ≡ it.0 =
+      known.elements.ensures.keeps ∙ ap length known.split_at_mut-dst.ensures.front ∙ length-take_of_le _ old room in
+    let whole : known.args.output.new ≡ known.borrow-elements.new ++ drop it.0 old =
+      known.end-output ∙ known.split_at_mut-dst.ensures.writes_back
+      ∙ ap (λ l. l ++ known.split_at_mut-dst.result.1.new) known.end-dst
+      ∙ ap (λ l. known.borrow-elements.new ++ l) (known.end-value-field-1 ∙ known.split_at_mut-dst.ensures.rest) in
+    let named = stated known.args.input.now it says in
+    (ap length known.end-output ∙ known.borrow-split_at_mut.length,
+      ap (λ n. drop n known.args.output.new) named ∙ ap (drop it.0) whole
+      ∙ (front_only it.0 old known.borrow-elements.new room size).1 ∙ ap (λ n. drop n old) (sym named))
+
+-- ---- compress: what is written
+
+pub compress-emit_literal-returns-clause-before {𝓁} : compress-emit_literal-returns-clause-before-goal {𝓁}
+compress-emit_literal-returns-clause-before known =
+    let len = known.len.result in
+    let mid = known.if-n-lt60.dst in
+    let at = known.if-n-lt60.at in
+    let source = known.args.src.now in
+    let header : Header known.n.result known.args.d at known.args.dst.old mid =
+      elim known.if-n-lt60.branch [
+        inl way ↦ inl (way.if-n-lt60.is, way.at-is ∙ way.at.is, way.dst-is)
+      | inr way ↦
+          elim way.if-n-lt256.branch [
+            inl two ↦ inr (inl (way.at-is ∙ two.at-is ∙ two.at.is, way.dst-is ∙ two.dst-is))
+          | inr three ↦ inr (inr (way.at-is ∙ three.at-is ∙ three.at.is, way.dst-is ∙ three.dst-is))
+          ]
+      ] in
+    let size : len ≡ known.args.end - known.args.start = known.len.is in
+    let inside : known.args.start + len ≤ length source = omega (size, known.requires.unnamed-1.0, known.requires.unnamed-1.1) in
+    let content : length (take len (drop known.args.start source)) ≡ len =
+      length-take_of_le len (drop known.args.start source) (rw (length-drop known.args.start source) (omega inside)) in
+    let room : at + len ≤ length known.args.dst.old = grind in
+    let fits : at ≤ length mid = rw known.if-n-lt60.dst-keeps_length (omega room) in
+    let whole : take (at + len) known.args.dst.new ≡ take at mid ++ take len (drop known.args.start source) =
+      elim known.after-if-len-le16.branch [
+        inl way ↦
+          content_written at len 16 known.args.start mid known.args.dst.new source way.if-len-le16.is
+            (grind only (way.if-len-ge16.is, way.len-2.ensures.value, inside)) fits
+            (known.end-dst ∙ way.dst-is ∙ way.put16.ensures.value)
+      | inr way ↦
+          content_written at len len known.args.start mid known.args.dst.new source omega inside fits
+            (known.end-dst ∙ way.dst-is ∙ way.put.ensures.value)
+      ] in
+    let it = literal_code known.n.result known.args.d at len known.args.dst.old mid known.args.dst.new
+      (take len (drop known.args.start source)) header (omega room)
+      (omega (known.n.is, size, known.requires.unnamed-1.0)) content whole in
+    let up : known.args.d ≤ at = grind in
+    adds-before known.args.d (at + len) known.args.dst.old known.args.dst.new it.0 (grind only (room, up)) (omega up) it.1
+
+pub compress-emit_literal-returns-clause-code {𝓁} : compress-emit_literal-returns-clause-code-goal {𝓁}
+compress-emit_literal-returns-clause-code known =
+    let len = known.len.result in
+    let mid = known.if-n-lt60.dst in
+    let at = known.if-n-lt60.at in
+    let source = known.args.src.now in
+    let header : Header known.n.result known.args.d at known.args.dst.old mid =
+      elim known.if-n-lt60.branch [
+        inl way ↦ inl (way.if-n-lt60.is, way.at-is ∙ way.at.is, way.dst-is)
+      | inr way ↦
+          elim way.if-n-lt256.branch [
+            inl two ↦ inr (inl (way.at-is ∙ two.at-is ∙ two.at.is, way.dst-is ∙ two.dst-is))
+          | inr three ↦ inr (inr (way.at-is ∙ three.at-is ∙ three.at.is, way.dst-is ∙ three.dst-is))
+          ]
+      ] in
+    let size : len ≡ known.args.end - known.args.start = known.len.is in
+    let inside : known.args.start + len ≤ length source = omega (size, known.requires.unnamed-1.0, known.requires.unnamed-1.1) in
+    let content : length (take len (drop known.args.start source)) ≡ len =
+      length-take_of_le len (drop known.args.start source) (rw (length-drop known.args.start source) (omega inside)) in
+    let room : at + len ≤ length known.args.dst.old = grind in
+    let fits : at ≤ length mid = rw known.if-n-lt60.dst-keeps_length (omega room) in
+    let whole : take (at + len) known.args.dst.new ≡ take at mid ++ take len (drop known.args.start source) =
+      elim known.after-if-len-le16.branch [
+        inl way ↦
+          content_written at len 16 known.args.start mid known.args.dst.new source way.if-len-le16.is
+            (grind only (way.if-len-ge16.is, way.len-2.ensures.value, inside)) fits
+            (known.end-dst ∙ way.dst-is ∙ way.put16.ensures.value)
+      | inr way ↦
+          content_written at len len known.args.start mid known.args.dst.new source omega inside fits
+            (known.end-dst ∙ way.dst-is ∙ way.put.ensures.value)
+      ] in
+    let it = literal_code known.n.result known.args.d at len known.args.dst.old mid known.args.dst.new
+      (take len (drop known.args.start source)) header (omega room)
+      (omega (known.n.is, size, known.requires.unnamed-1.0)) content whole in
+    let up : known.args.d ≤ at = grind in
+    rw (adds-code known.args.d (at + len) known.args.dst.old known.args.dst.new it.0 (omega (room, up)) it.1)
+      (subst (λ n. Encodes it.0 (take n (drop known.args.start source))) size it.2)
+
+pub compress-emit_copy2-returns-clause-before {𝓁} : compress-emit_copy2-returns-clause-before-goal {𝓁}
+compress-emit_copy2-returns-clause-before known =
+    let fits = known.requires.4 in
+    adds-before known.args.d (known.args.d + 3) known.args.dst.old known.args.dst.new
+      (((known.args.len - 1) * 4 + 2) ∷ known.args.offset % 256 ∷ known.args.offset / 256 ∷ []) (omega fits) omega
+      (rw known.end-dst
+        (three_written known.args.dst.old known.args.d ((known.args.len - 1) * 4 + 2) (known.args.offset % 256)
+          (known.args.offset / 256) fits))
+
+pub compress-emit_copy2-returns-clause-code {𝓁} : compress-emit_copy2-returns-clause-code-goal {𝓁}
+compress-emit_copy2-returns-clause-code known =
+    let fits = known.requires.4 in
+    rw (adds-code known.args.d (known.args.d + 3) known.args.dst.old known.args.dst.new
+        (((known.args.len - 1) * 4 + 2) ∷ known.args.offset % 256 ∷ known.args.offset / 256 ∷ []) (omega fits)
+        (rw known.end-dst
+          (three_written known.args.dst.old known.args.d ((known.args.len - 1) * 4 + 2) (known.args.offset % 256)
+            (known.args.offset / 256) fits)))
+      (copy-2 known.args.offset known.args.len known.requires.0 known.requires.2)
+
+pub compress-emit_copy-long-init {𝓁} : compress-emit_copy-long-init-goal {𝓁}
+compress-emit_copy-long-init known =
+    let none : known.args.len - known.args.len ≡ 0 = omega in
+    (known.requires.unnamed-1.2, omega, refl, omega, omega, refl,
+      rw (none, empty_code known.args.d known.args.dst.old) (copies-nil known.args.offset))
+
+pub compress-emit_copy-long-preserved {𝓁} : compress-emit_copy-long-preserved-goal {𝓁}
+compress-emit_copy-long-preserved known =
+    let inv = known.long.invariant in
+    let gives = known.emit_copy2-d.ensures in
+    let room : known.long.d + 3 ≤ length known.long.dst =
+      omega (inv.0, inv.1, inv.2, inv.4, known.requires.room, known.long-test.is) in
+    let sum : known.args.len - known.long.len + 64 ≡ known.args.len - known.len.result =
+      omega (known.len.is, inv.1, known.long-test.is) in
+    rw (known.len.is)
+      (omega known.long-test.is, omega inv.1, known.borrow-emit_copy2.length ∙ inv.2, omega (inv.3, gives.size),
+        omega (gives.size, inv.4, known.long-test.is),
+        still known.args.d known.long.d known.args.dst.old known.long.dst known.borrow-emit_copy2.new inv.3 inv.5
+          gives.before,
+        subst (Copies _ known.args.offset) (sum ∙ ap (λ n. known.args.len - n) known.len.is)
+          (copies_after known.args.d known.long.d known.emit_copy2-d.result known.args.offset
+            (known.args.len - known.long.len) 64 known.long.dst known.borrow-emit_copy2.new inv.3 (omega gives.size)
+            (omega room) (rw (known.borrow-emit_copy2.length, gives.size) room) gives.before inv.6 gives.code))
+
+pub compress-emit_copy-returns-clause-before {𝓁} : compress-emit_copy-returns-clause-before-goal {𝓁}
+compress-emit_copy-returns-clause-before known =
+    let inv = known.long.invariant in
+    let first = known.args.d in
+    let mid = known.if-len-gt64 in
+    let mid_is : (4 ≤ mid.len) × (mid.len ≤ 64) × (mid.len ≤ known.args.len) × (first ≤ mid.d)
+        × (mid.d + mid.len ≤ first + known.args.len)
+        × (length mid.dst ≡ length known.args.dst.old) × (take first mid.dst ≡ take first known.args.dst.old)
+        × Copies (drop first (take mid.d mid.dst)) known.args.offset (known.args.len - mid.len) =
+      elim mid.branch [
+        inl way ↦
+          let gives = way.emit_copy2-d-then-len-gt64.ensures in
+          let size : length mid.dst ≡ length known.long.dst = mid.dst-keeps_length in
+          let left : mid.len ≡ known.long.len - 60 = way.len-is ∙ way.len.is in
+          let end : mid.d ≡ known.long.d + 3 = way.d-is ∙ gives.size in
+          let room : known.long.d + 3 ≤ length known.long.dst =
+            omega (inv.0, inv.1, inv.2, inv.4, known.requires.room, way.if-len-gt64.is) in
+          let before : take known.long.d mid.dst ≡ take known.long.d known.long.dst =
+            ap (take known.long.d) way.dst-is ∙ gives.before in
+          let code : Copies (drop known.long.d (take mid.d mid.dst)) known.args.offset 60 =
+            rw (way.dst-is, way.d-is) gives.code in
+          let sum : known.args.len - known.long.len + 60 ≡ known.args.len - mid.len =
+            omega (left, inv.1, way.if-len-gt64.is) in
+          (omega (left, way.if-len-gt64.is), omega (left, known.long-test.is), omega (left, inv.1), omega (end, inv.3),
+            omega (end, left, inv.4, way.if-len-gt64.is), size ∙ inv.2,
+            still first known.long.d known.args.dst.old known.long.dst mid.dst inv.3 inv.5 before,
+            subst (Copies (drop first (take mid.d mid.dst)) known.args.offset) sum
+              (copies_after first known.long.d mid.d known.args.offset (known.args.len - known.long.len) 60
+                known.long.dst mid.dst inv.3 (omega end) (omega room) (rw (size, end) room) before inv.6 code))
+      | inr way ↦
+          rw (way.dst-is, way.d-is, way.len-is)
+            (inv.0, way.if-len-gt64.is, inv.1, inv.3, inv.4, inv.2, inv.5, inv.6)
+      ] in
+    let last : (take mid.d known.args.dst.new ≡ take mid.d mid.dst) × (mid.d ≤ known.after-if-len-le11.value)
+        × (known.after-if-len-le11.value ≤ mid.d + 3) × (length known.args.dst.new ≡ length mid.dst)
+        × (known.after-if-len-le11.value ≤ length mid.dst)
+        × Copies (drop mid.d (take known.after-if-len-le11.value known.args.dst.new)) known.args.offset mid.len =
+      elim known.after-if-len-le11.branch [
+        inl way ↦
+          let tag = known.args.offset / 256 * 32 + (mid.len - 4) * 4 + 1 in
+          let room : mid.d + 2 ≤ length mid.dst =
+            omega (mid_is.0, mid_is.4, mid_is.5, known.requires.room) in
+          let written : take (mid.d + 2) known.args.dst.new
+              ≡ take mid.d mid.dst ++ (tag ∷ known.args.offset % 256 ∷ []) =
+            rw (known.end-dst, way.dst-is) (two_written mid.dst mid.d tag (known.args.offset % 256) room) in
+          rw way.value-is
+            (adds-before mid.d (mid.d + 2) mid.dst known.args.dst.new (tag ∷ known.args.offset % 256 ∷ []) (omega room)
+                omega written,
+              omega, omega, ap length known.end-dst ∙ known.after-if-len-le11.dst-keeps_length, room,
+              rw (adds-code mid.d (mid.d + 2) mid.dst known.args.dst.new (tag ∷ known.args.offset % 256 ∷ [])
+                  (omega room) written)
+                (copy-1 known.args.offset mid.len known.requires.unnamed-1.0 way.if-offset-lt2048.is mid_is.0
+                  way.if-len-le11.is))
+      | inr way ↦
+          let gives = way.emit_copy2.ensures in
+          let room : mid.d + 3 ≤ length mid.dst =
+            omega (mid_is.0, mid_is.4, mid_is.5, known.requires.room) in
+          rw (way.value-is, known.end-dst, way.dst-is)
+            (gives.before, omega gives.size, omega gives.size, way.borrow-emit_copy2-else-len-le11.length,
+              omega (gives.size, room), gives.code)
+      ] in
+    still first mid.d known.args.dst.old mid.dst known.args.dst.new mid_is.3 mid_is.6 last.0
+
+pub compress-emit_copy-returns-clause-code {𝓁} : compress-emit_copy-returns-clause-code-goal {𝓁}
+compress-emit_copy-returns-clause-code known =
+    let inv = known.long.invariant in
+    let first = known.args.d in
+    let mid = known.if-len-gt64 in
+    let mid_is : (4 ≤ mid.len) × (mid.len ≤ 64) × (mid.len ≤ known.args.len) × (first ≤ mid.d)
+        × (mid.d + mid.len ≤ first + known.args.len)
+        × (length mid.dst ≡ length known.args.dst.old) × (take first mid.dst ≡ take first known.args.dst.old)
+        × Copies (drop first (take mid.d mid.dst)) known.args.offset (known.args.len - mid.len) =
+      elim mid.branch [
+        inl way ↦
+          let gives = way.emit_copy2-d-then-len-gt64.ensures in
+          let size : length mid.dst ≡ length known.long.dst = mid.dst-keeps_length in
+          let left : mid.len ≡ known.long.len - 60 = way.len-is ∙ way.len.is in
+          let end : mid.d ≡ known.long.d + 3 = way.d-is ∙ gives.size in
+          let room : known.long.d + 3 ≤ length known.long.dst =
+            omega (inv.0, inv.1, inv.2, inv.4, known.requires.room, way.if-len-gt64.is) in
+          let before : take known.long.d mid.dst ≡ take known.long.d known.long.dst =
+            ap (take known.long.d) way.dst-is ∙ gives.before in
+          let code : Copies (drop known.long.d (take mid.d mid.dst)) known.args.offset 60 =
+            rw (way.dst-is, way.d-is) gives.code in
+          let sum : known.args.len - known.long.len + 60 ≡ known.args.len - mid.len =
+            omega (left, inv.1, way.if-len-gt64.is) in
+          (omega (left, way.if-len-gt64.is), omega (left, known.long-test.is), omega (left, inv.1), omega (end, inv.3),
+            omega (end, left, inv.4, way.if-len-gt64.is), size ∙ inv.2,
+            still first known.long.d known.args.dst.old known.long.dst mid.dst inv.3 inv.5 before,
+            subst (Copies (drop first (take mid.d mid.dst)) known.args.offset) sum
+              (copies_after first known.long.d mid.d known.args.offset (known.args.len - known.long.len) 60
+                known.long.dst mid.dst inv.3 (omega end) (omega room) (rw (size, end) room) before inv.6 code))
+      | inr way ↦
+          rw (way.dst-is, way.d-is, way.len-is)
+            (inv.0, way.if-len-gt64.is, inv.1, inv.3, inv.4, inv.2, inv.5, inv.6)
+      ] in
+    let last : (take mid.d known.args.dst.new ≡ take mid.d mid.dst) × (mid.d ≤ known.after-if-len-le11.value)
+        × (known.after-if-len-le11.value ≤ mid.d + 3) × (length known.args.dst.new ≡ length mid.dst)
+        × (known.after-if-len-le11.value ≤ length mid.dst)
+        × Copies (drop mid.d (take known.after-if-len-le11.value known.args.dst.new)) known.args.offset mid.len =
+      elim known.after-if-len-le11.branch [
+        inl way ↦
+          let tag = known.args.offset / 256 * 32 + (mid.len - 4) * 4 + 1 in
+          let room : mid.d + 2 ≤ length mid.dst =
+            omega (mid_is.0, mid_is.4, mid_is.5, known.requires.room) in
+          let written : take (mid.d + 2) known.args.dst.new
+              ≡ take mid.d mid.dst ++ (tag ∷ known.args.offset % 256 ∷ []) =
+            rw (known.end-dst, way.dst-is) (two_written mid.dst mid.d tag (known.args.offset % 256) room) in
+          rw way.value-is
+            (adds-before mid.d (mid.d + 2) mid.dst known.args.dst.new (tag ∷ known.args.offset % 256 ∷ []) (omega room)
+                omega written,
+              omega, omega, ap length known.end-dst ∙ known.after-if-len-le11.dst-keeps_length, room,
+              rw (adds-code mid.d (mid.d + 2) mid.dst known.args.dst.new (tag ∷ known.args.offset % 256 ∷ [])
+                  (omega room) written)
+                (copy-1 known.args.offset mid.len known.requires.unnamed-1.0 way.if-offset-lt2048.is mid_is.0
+                  way.if-len-le11.is))
+      | inr way ↦
+          let gives = way.emit_copy2.ensures in
+          let room : mid.d + 3 ≤ length mid.dst =
+            omega (mid_is.0, mid_is.4, mid_is.5, known.requires.room) in
+          rw (way.value-is, known.end-dst, way.dst-is)
+            (gives.before, omega gives.size, omega gives.size, way.borrow-emit_copy2-else-len-le11.length,
+              omega (gives.size, room), gives.code)
+      ] in
+    let sum : known.args.len - mid.len + mid.len ≡ known.args.len = omega mid_is.2 in
+    subst (Copies _ known.args.offset) sum
+      (copies_after first mid.d known.after-if-len-le11.value known.args.offset (known.args.len - mid.len) mid.len
+        mid.dst known.args.dst.new mid_is.3 last.1 (omega (last.1, last.4)) (rw last.3 last.4) last.0 mid_is.7 last.5)
+
+-- ---- compress: the length at the start, and the size of the table
+
+pub compress-write_length-digits-preserved {𝓁} : compress-write_length-digits-preserved-goal {𝓁}
+compress-write_length-digits-preserved known =
+    let inv = known.digits.invariant in
+    let n = known.digits.n in
+    let i = known.digits.i in
+    let next = digit_room i n inv.0 inv.2 known.digits-test.is in
+    let fits : i < length known.digits.dst = at_bound known.digits.dst i known.element-dst.is in
+    let size : length (set known.digits.dst i (n % 128 + 128)) ≡ length known.digits.dst = grind (lengths) in
+    rw (known.n.is, known.i.is)
+      (next.0, size ∙ inv.1, next.1,
+        λ rest size is.
+          ap (λ l. varint 5 (l ++ rest)) (append_one known.digits.dst i (n % 128 + 128) fits)
+          ∙ ap (varint 5) (append_assoc (take i known.digits.dst) [ n % 128 + 128 ] rest)
+          ∙ inv.3 ((n % 128 + 128) ∷ rest) (suc size) (next_digit n i size rest inv.0 known.digits-test.is is)
+          ∙ (let sum : i + suc size ≡ i + 1 + size = omega in ap (λ k. Some (known.args.len, k)) sum))
+
+pub compress-write_length-returns-clause-code {𝓁} : compress-write_length-returns-clause-code-goal {𝓁}
+compress-write_length-returns-clause-code known rest =
+    let inv = known.digits.invariant in
+    let n = known.digits.n in
+    let i = known.digits.i in
+    let fits : i < length known.digits.dst = at_bound known.digits.dst i known.element-dst.is in
+    accepted (take (i + 1) known.args.dst.new ++ rest) known.args.len (i + 1)
+      (rw known.end-dst
+        (ap (λ l. varint 5 (l ++ rest)) (append_one known.digits.dst i n fits)
+          ∙ ap (varint 5) (append_assoc (take i known.digits.dst) [ n ] rest)
+          ∙ inv.3 (n ∷ rest) 1 (last_digit n i rest inv.0 known.digits-test.is)))
+      (omega known.requires.1)
+
+pub compress-table_size-returns {𝓁} : compress-table_size-returns-goal {𝓁}
+compress-table_size-returns known =
+    let inv = known.sizes.invariant in
+    let fits = table_fits known.sizes.size known.sizes.shift inv.0 inv.1 inv.2 in
+    (fits.0, inv.1, fits.1)
+
+-- ---- compress: the search
+
+pub compress-find_match-returns-then-load32-load32 {𝓁} : compress-find_match-returns-then-load32-load32-goal {𝓁}
+compress-find_match-returns-then-load32-load32 known it is =
+    let inv = known.places.invariant in
+    let s = known.places.s in
+    let candidate = known.candidate.result in
+    let same : it ≡ (s, candidate) = cc only is in
+    let further : s + 15 < length known.args.src.now =
+      omega (inv.1, inv.2, known.if-next-s_limit.is, known.next.is, known.step.is, known.s_limit.is,
+        known.len.ensures.value) in
+    rw same
+      (inv.0, further, known.if-candidate-s.is,
+        same_piece 4 candidate s known.args.src.now known.ranges.src-items (omega (known.if-candidate-s.is, further))
+          (omega further)
+          (sym known.load32-then-candidate-s-2.ensures.value ∙ sym known.if-load32-load32.is
+            ∙ known.load32-then-candidate-s.ensures.value))
+
+pub compress-extend_match-returns-then-differ-ne0 {𝓁} : compress-extend_match-returns-then-differ-ne0-goal {𝓁}
+compress-extend_match-returns-then-differ-ne0 known =
+    let inv = known.words.invariant in
+    let src = known.args.src.now in
+    let s = known.args.s in
+    let candidate = known.args.candidate in
+    let n = known.words.n in
+    let zeros = known.trailing_zeros.result in
+    let some : 0 < known.differ.result = omega (known.if-differ-ne0.is) in
+    let below = (known.trailing_zeros.ensures.value.below_one some).0 in
+    let bytes : zeros / 8 ≤ 7 = omega below in
+    let room : s + n + 8 ≤ length src =
+      omega (inv.0, known.words-test.is, known.len.ensures.value, known.requires.1) in
+    let differ_is : known.differ.result
+        ≡ bit_xor (little_endian (take 8 (drop (s + n) src))) (little_endian (take 8 (drop (candidate + n) src))) =
+      known.differ.is ∙ rw (known.load64.ensures.value, known.load64-2.ensures.value) refl in
+    let next = same_before (s + n) (candidate + n) zeros (zeros / 8) src known.ranges.src-items room
+      (omega (room, known.requires.0)) (omega bytes) omega
+      (subst (λ x. TrailingZeros 64 x zeros) differ_is known.trailing_zeros.ensures.value) in
+    (omega, omega (room, bytes),
+      λ k small. more_same n (zeros / 8) s candidate src inv.1 next k (omega small))
+
+pub compress-extend_match-words-preserved {𝓁} : compress-extend_match-words-preserved-goal {𝓁}
+compress-extend_match-words-preserved known =
+    let inv = known.words.invariant in
+    let src = known.args.src.now in
+    let s = known.args.s in
+    let candidate = known.args.candidate in
+    let n = known.words.n in
+    let room : s + n + 8 ≤ length src =
+      omega (inv.0, known.words-test.is, known.len.ensures.value, known.requires.1) in
+    let equal : known.load64.result ≡ known.load64-2.result =
+      (bit_xor-eq-zero_iff known.load64.result known.load64-2.result).0 (sym known.differ.is ∙ known.if-differ-ne0.is) in
+    let next = same_piece 8 (s + n) (candidate + n) src known.ranges.src-items room (omega (room, known.requires.0))
+      (sym known.load64.ensures.value ∙ equal ∙ known.load64-2.ensures.value) in
+    rw known.n.is (omega room, more_same n 8 s candidate src inv.1 next)
+
+pub compress-extend_match-bytes-preserved {𝓁} : compress-extend_match-bytes-preserved-goal {𝓁}
+compress-extend_match-bytes-preserved known =
+    let inv = known.bytes.invariant in
+    let src = known.args.src.now in
+    let s = known.args.s in
+    let candidate = known.args.candidate in
+    let n = known.bytes.n in
+    let room : s + n < length src = grind only (known.if-s-len.is, known.len-2.ensures.value) in
+    let next : take 1 (drop (s + n) src) ≡ take 1 (drop (candidate + n) src) =
+      rw (drop_next src (s + n) known.element-src.is, drop_next src (candidate + n) known.element-src-2.is)
+        (ap (λ x. [ x ]) known.if-src-src.is) in
+    rw known.n.is (omega room, more_same n 1 s candidate src inv.1 next)
+
+-- ---- compress: a block
+
+hash_fits : (table shift at : ℕ) (size : ℕ) → table * 2 ^ shift ≡ 2 ^ 32 → size ≡ table
+    → ((size : ℕ) → size * 2 ^ shift ≡ 2 ^ 32 → at < size) → at < size
+hash_fits table shift at size whole same small = small size (ap (λ n. n * 2 ^ shift) same ∙ whole)
+
+pub compress-compress_block-matches-init {𝓁} : compress-compress_block-matches-init-goal {𝓁}
+compress-compress_block-matches-init known =
+    (omega known.requires.block.0, omega,
+      hash_fits (length known.args.table.old) known.args.shift known.hash-next_hash.result (length known.args.table.old)
+        known.requires.table.0 refl known.hash-next_hash.ensures.value,
+      refl, refl, omega, omega, refl,
+      rw (empty_code known.args.d known.args.dst.old) encodes-nil)
+
+pub compress-compress_block-copies-init {𝓁} : compress-compress_block-copies-init-goal {𝓁}
+compress-compress_block-copies-init known =
+    let inv = known.matches.invariant in
+    let src = known.args.src.now in
+    let it = known.in-Some.field-0 in
+    let found = known.find_match.ensures.value it known.in-Some.is in
+    let gives = known.emit_literal-d.ensures in
+    let most = literal_most (it.0 - known.matches.done) in
+    let done = literal_done known.args.d known.matches.d known.emit_literal-d.result known.matches.done it.0
+      known.args.dst.old known.matches.dst known.borrow-emit_literal.new src known.requires.room inv.4
+      known.borrow-emit_literal.length (inv.5, inv.6, inv.7, inv.8) (omega (inv.1, found.0)) (omega found.1) gives.size
+      gives.before gives.code in
+    (found.1, found.2, found.3, known.borrow-find_match.length ∙ inv.3, known.borrow-emit_literal.length ∙ inv.4,
+      done.0, omega (gives.size, most.1, inv.6, inv.1, found.0), done.2, done.3, omega)
+
+pub compress-compress_block-copies-preserved {𝓁} : compress-compress_block-copies-preserved-goal {𝓁}
+compress-compress_block-copies-preserved known =
+    let inv = known.copies.invariant in
+    let first = known.args.d in
+    let src = known.args.src.now in
+    let s = known.extend_match-end.result in
+    let further : s + 15 < length src = omega (known.if-s-s_limit.is, known.s_limit.is, known.len.ensures.value) in
+    let candidate = known.element-table-2.value in
+    let done = copy_done first known.copies.d known.emit_copy-d.result known.copies.s known.copies.candidate
+        known.extend_match-end.result known.args.dst.old known.copies.dst known.borrow-emit_copy.new src known.requires.room
+        inv.4 known.borrow-emit_copy.length inv.5 inv.6 inv.7 inv.8 inv.1 inv.2
+        known.extend_match-end.ensures.value.0 known.extend_match-end.ensures.value.1 known.extend_match-end.ensures.value.2
+        known.emit_copy-d.ensures.size.0 known.emit_copy-d.ensures.size.1 known.emit_copy-d.ensures.before
+        known.emit_copy-d.ensures.code in
+    let table : length (set (set known.copies.table known.hash.result (s - 1)) known.hash-entry.result s)
+        ≡ length known.copies.table = grind (lengths) in
+    let back : candidate < s = known.if-candidate-s.is in
+    (further, back,
+      same_piece 4 candidate s src known.ranges.src-items (omega (back, further)) (omega further)
+        (sym known.load32-else-candidate-s.ensures.value ∙ known.if-load32-load32.is
+          ∙ known.load32-else-candidate-s-2.ensures.value),
+      table ∙ inv.3, known.borrow-emit_copy.length ∙ inv.4, done.0, omega done.1, done.2, done.3,
+      omega (inv.9, known.extend_match-end.ensures.value.0))
+
+pub compress-compress_block-matches-preserved {𝓁} : compress-compress_block-matches-preserved-goal {𝓁}
+compress-compress_block-matches-preserved known =
+    let inv = known.copies.invariant in
+    let first = known.args.d in
+    let src = known.args.src.now in
+    let s = known.extend_match-end.result in
+    let done = copy_done first known.copies.d known.emit_copy-d.result known.copies.s known.copies.candidate
+        known.extend_match-end.result known.args.dst.old known.copies.dst known.borrow-emit_copy.new src known.requires.room
+        inv.4 known.borrow-emit_copy.length inv.5 inv.6 inv.7 inv.8 inv.1 inv.2
+        known.extend_match-end.ensures.value.0 known.extend_match-end.ensures.value.1 known.extend_match-end.ensures.value.2
+        known.emit_copy-d.ensures.size.0 known.emit_copy-d.ensures.size.1 known.emit_copy-d.ensures.before
+        known.emit_copy-d.ensures.code in
+    let table : length (set (set known.copies.table known.hash.result (s - 1)) known.hash-entry.result s)
+        ≡ length known.copies.table = grind (lengths) in
+    rw known.s.is
+      (omega (known.if-s-s_limit.is, known.s_limit.is, known.len.ensures.value), omega,
+        hash_fits (length known.args.table.old) known.args.shift known.hash-next_hash-then-load32-load32.result
+          (length (set (set known.copies.table known.hash.result (s - 1)) known.hash-entry.result s))
+          known.requires.table.0 (table ∙ inv.3) known.hash-next_hash-then-load32-load32.ensures.value,
+        table ∙ inv.3, known.borrow-emit_copy.length ∙ inv.4, done.0, done.1, done.2, done.3)
+
+pub compress-compress_block-matches-smaller {𝓁} : compress-compress_block-matches-smaller-goal {𝓁}
+compress-compress_block-matches-smaller known =
+    let found = known.find_match.ensures.value known.in-Some.field-0 known.in-Some.is in
+    omega (known.s.is, known.extend_match-end.ensures.value.0, known.extend_match-end.ensures.value.1,
+      known.copies.invariant.9, found.0)
+
+pub compress-compress_block-returns-clause-before {𝓁} : compress-compress_block-returns-clause-before-goal {𝓁}
+compress-compress_block-returns-clause-before known =
+    let first = known.args.d in
+    let src = known.args.src.now in
+    let end = known.after-matches in
+    let so_far : (end.done ≤ length src) × (length end.dst ≡ length known.args.dst.old)
+        × Done first end.d end.done known.args.dst.old end.dst src =
+      elim end.branch [
+        inl way ↦
+          let inv = known.matches.invariant in
+          rw (way.dst-is, way.d-is, way.done-is) (omega (inv.0, inv.1), inv.4, (inv.5, inv.6, inv.7, inv.8))
+      | inr way ↦
+          let inv = way.copies.invariant in
+          rw (way.dst-is, way.d-is, way.done-is)
+            (way.extend_match-end.ensures.value.1, way.borrow-emit_copy.length ∙ inv.4,
+              copy_done first way.copies.d way.emit_copy-d.result way.copies.s way.copies.candidate
+                way.extend_match-end.result known.args.dst.old way.copies.dst way.borrow-emit_copy.new src known.requires.room
+                inv.4 way.borrow-emit_copy.length inv.5 inv.6 inv.7 inv.8 inv.1 inv.2
+                way.extend_match-end.ensures.value.0 way.extend_match-end.ensures.value.1 way.extend_match-end.ensures.value.2
+                way.emit_copy-d.ensures.size.0 way.emit_copy-d.ensures.size.1 way.emit_copy-d.ensures.before
+                way.emit_copy-d.ensures.code)
+      ] in
+    let last : (take first known.args.dst.new ≡ take first known.args.dst.old)
+        × Encodes (drop first (take known.if-done-len.d known.args.dst.new)) src =
+      elim known.if-done-len.branch [
+        inl way ↦
+          let gives = way.emit_literal-d-then-done-len.ensures in
+          let size : way.len-then-done-len.result ≡ length src = way.len-then-done-len.ensures.value in
+          let done = literal_done first end.d way.emit_literal-d-then-done-len.result end.done
+            way.len-then-done-len.result known.args.dst.old end.dst way.borrow-emit_literal-then-done-len.new src
+            known.requires.room so_far.1 way.borrow-emit_literal-then-done-len.length
+            so_far.2 (rw size so_far.0) (omega size) gives.size gives.before gives.code in
+          rw (known.end-dst, way.dst-is, way.d-is)
+            (done.2,
+              subst (Encodes _) (ap (λ n. take n src) size ∙ take-length src) done.3)
+      | inr way ↦
+          let all : end.done ≡ length src = omega (so_far.0, way.if-done-len.is, known.len-2.ensures.value) in
+          rw (known.end-dst, way.dst-is, way.d-is)
+            (so_far.2.2, subst (Encodes _) (ap (λ n. take n src) all ∙ take-length src) so_far.2.3)
+      ] in
+    last.0
+
+pub compress-compress_block-returns-clause-code {𝓁} : compress-compress_block-returns-clause-code-goal {𝓁}
+compress-compress_block-returns-clause-code known =
+    let first = known.args.d in
+    let src = known.args.src.now in
+    let end = known.after-matches in
+    let so_far : (end.done ≤ length src) × (length end.dst ≡ length known.args.dst.old)
+        × Done first end.d end.done known.args.dst.old end.dst src =
+      elim end.branch [
+        inl way ↦
+          let inv = known.matches.invariant in
+          rw (way.dst-is, way.d-is, way.done-is) (omega (inv.0, inv.1), inv.4, (inv.5, inv.6, inv.7, inv.8))
+      | inr way ↦
+          let inv = way.copies.invariant in
+          rw (way.dst-is, way.d-is, way.done-is)
+            (way.extend_match-end.ensures.value.1, way.borrow-emit_copy.length ∙ inv.4,
+              copy_done first way.copies.d way.emit_copy-d.result way.copies.s way.copies.candidate
+                way.extend_match-end.result known.args.dst.old way.copies.dst way.borrow-emit_copy.new src known.requires.room
+                inv.4 way.borrow-emit_copy.length inv.5 inv.6 inv.7 inv.8 inv.1 inv.2
+                way.extend_match-end.ensures.value.0 way.extend_match-end.ensures.value.1 way.extend_match-end.ensures.value.2
+                way.emit_copy-d.ensures.size.0 way.emit_copy-d.ensures.size.1 way.emit_copy-d.ensures.before
+                way.emit_copy-d.ensures.code)
+      ] in
+    let last : (take first known.args.dst.new ≡ take first known.args.dst.old)
+        × Encodes (drop first (take known.if-done-len.d known.args.dst.new)) src =
+      elim known.if-done-len.branch [
+        inl way ↦
+          let gives = way.emit_literal-d-then-done-len.ensures in
+          let size : way.len-then-done-len.result ≡ length src = way.len-then-done-len.ensures.value in
+          let done = literal_done first end.d way.emit_literal-d-then-done-len.result end.done
+            way.len-then-done-len.result known.args.dst.old end.dst way.borrow-emit_literal-then-done-len.new src
+            known.requires.room so_far.1 way.borrow-emit_literal-then-done-len.length
+            so_far.2 (rw size so_far.0) (omega size) gives.size gives.before gives.code in
+          rw (known.end-dst, way.dst-is, way.d-is)
+            (done.2,
+              subst (Encodes _) (ap (λ n. take n src) size ∙ take-length src) done.3)
+      | inr way ↦
+          let all : end.done ≡ length src = omega (so_far.0, way.if-done-len.is, known.len-2.ensures.value) in
+          rw (known.end-dst, way.dst-is, way.d-is)
+            (so_far.2.2, subst (Encodes _) (ap (λ n. take n src) all ∙ take-length src) so_far.2.3)
+      ] in
+    last.1
+
+-- ---- compress: all blocks
+
+pub compress-impl-Encoder-compress-blocks-init {𝓁} : compress-impl-Encoder-compress-blocks-init-goal {𝓁}
+compress-impl-Encoder-compress-blocks-init known =
+    let gives = known.write_length-d.ensures in
+    let input = known.args.input.now in
+    let output = known.borrow-write_length.new in
+    let bound = bound_is (length input) (grind only (known.if-min-eq0.is, known.max_compress_len-min.ensures.value,
+          known.len.ensures.value)) in
+    let room : 32 ≤ length known.args.output.old =
+      omega (known.max_compress_len-min.ensures.value ∙ ap max_compress_len known.len.ensures.value ∙ bound.0,
+        known.if-len-min.is, known.len-2.ensures.value) in
+    (omega, known.borrow-write_length.length, omega, omega (gives.size.0, room, known.borrow-write_length.length),
+      (λ _. omega gives.size.0), omega gives.size.0,
+      (λ rest. gives.code rest ∙ ap (λ n. Some (n, known.write_length-d.result)) known.len-3.ensures.value),
+      rw (empty_code known.write_length-d.result output) encodes-nil)
+
+pub compress-impl-Encoder-compress-blocks-preserved {𝓁} : compress-impl-Encoder-compress-blocks-preserved-goal {𝓁}
+compress-impl-Encoder-compress-blocks-preserved known =
+    let inv = known.blocks.invariant in
+    let input = known.args.input.now in
+    let first = known.write_length-d.result in
+    let d = known.blocks.d in
+    let start = known.blocks.start in
+    let next = known.if-len-lt17 in
+    let block = known.split_at-block.result.0.now in
+    let count = known.min.result in
+    let more : start < length input = grind only (known.blocks-test.is, known.len-4.ensures.value) in
+    let count_is : count ≡ min 65536 (length input - start) =
+      known.min.ensures.value ∙ ap (λ n. min 65536 (n - start)) known.len-5.ensures.value in
+    let block_is : block ≡ take count (drop start input) =
+      known.split_at-block.ensures.front ∙ ap (take count) known.split_at.ensures.rest in
+    let size : length block ≡ count =
+      ap length block_is
+      ∙ length-take_of_le count (drop start input) (rw (length-drop start input, count_is) grind) in
+    let bound = bound_is (length input) (grind only (known.if-min-eq0.is, known.max_compress_len-min.ensures.value,
+          known.len.ensures.value)) in
+    let room : 32 + length input + length input / 6 ≤ length known.args.output.old =
+      omega (known.max_compress_len-min.ensures.value ∙ ap max_compress_len known.len.ensures.value ∙ bound.0,
+        known.if-len-min.is, known.len-2.ensures.value) in
+    let step : (d ≤ next.d) × (12 * next.d ≤ 12 * d + 13 * count + 36)
+        × (take d next.output ≡ take d known.blocks.output) × Encodes (drop d (take next.d next.output)) block =
+      elim next.branch [
+        inl way ↦
+          let gives = way.emit_literal-d.ensures in
+          let end : way.len-then-len-lt17.result ≡ length block = way.len-then-len-lt17.ensures.value in
+          let most = literal_most (way.len-then-len-lt17.result - 0) in
+          let all : take (way.len-then-len-lt17.result - 0) (drop 0 block) ≡ block =
+            (let same : way.len-then-len-lt17.result - 0 ≡ length block = omega end in
+              ap (λ n. take n block) same) ∙ take-length block in
+          rw (way.d-is, way.output-is)
+            (omega gives.size, omega (gives.size, most.1, end, size), gives.before, subst (Encodes _) all gives.code)
+      | inr way ↦
+          let gives = way.compress_block-d.ensures in
+          rw (way.d-is, way.output-is) (gives.size.0, omega (gives.size.1, size), gives.before, gives.code)
+      ] in
+    let start_is : known.start.result ≡ start + count = known.start.is ∙ ap (λ n. start + n) (known.len-7.ensures.value ∙ size) in
+    let inside : start + count ≤ length input = rw count_is grind in
+    let long : start + count < length input → count ≡ 65536 = λ less. grind only (less, count_is) in
+    let small : 12 * next.d ≤ 96 + 14 * (start + count) = omega (step.1, inv.4 more, full_or_short count) in
+    let fits : next.d ≤ length known.blocks.output = omega (small, inside, room, inv.1) in
+    let kept_size : length next.output ≡ length known.blocks.output = next.output-keeps_length in
+    rw start_is
+      (inside, kept_size ∙ inv.1, omega (inv.2, step.0), rw kept_size fits,
+        (λ less. omega (step.1, inv.4 more, long less)), small,
+        (λ rest. ap (λ l. preamble (l ++ rest))
+            (still first d known.blocks.output known.blocks.output next.output inv.2 refl step.2) ∙ inv.6 rest),
+        subst (Encodes _)
+          (ap (λ l. take start input ++ l) block_is ∙ sym (take-add start count input))
+          (encodes_after first d next.d known.blocks.output next.output (take start input) block inv.2 step.0 inv.3
+            (rw kept_size fits) step.2 inv.7 step.3))
+  where
+    full_or_short : (n : ℕ) → 13 * n + 36 ≤ 14 * n + 36
+    full_or_short n = omega
+
+pub compress-impl-Encoder-compress-returns-clause-encodes {𝓁} :
+    compress-impl-Encoder-compress-returns-clause-encodes-goal {𝓁}
+compress-impl-Encoder-compress-returns-clause-encodes known n is =
+    let inv = known.blocks.invariant in
+    let input = known.args.input.now in
+    let same : n ≡ known.blocks.d = cc only is in
+    let done : known.blocks.start ≡ length input = omega (inv.0, known.blocks-test.is, known.len-4.ensures.value) in
+    let all : take known.blocks.start input ≡ input = ap (λ k. take k input) done ∙ take-length input in
+    let bound = bound_is (length input) (grind only (known.if-min-eq0.is, known.max_compress_len-min.ensures.value,
+          known.len.ensures.value)) in
+    rw (same, known.end-output)
+      (whole_block known.write_length-d.result known.blocks.d (length input) known.blocks.output input inv.2 inv.3 refl
+          inv.6 (subst (Encodes _) all inv.7),
+        rw bound.0 (omega (inv.5, done)), rw (sym inv.1) inv.3)
+
+-- ---- crc32
+
+pub crc32-entry-returns {𝓁} : crc32-entry-returns-goal {𝓁}
+crc32-entry-returns known =
+    tables.entry_is {𝓁} known.args.row known.args.byte known.element-value.value known.ranges.byte known.element-value.is
+
+pub crc32-register-loop-rest-preserved {𝓁} : crc32-register-loop-rest-preserved-goal {𝓁}
+crc32-register-loop-rest-preserved known =
+    rw (known.crc.is, known.entry.ensures.value, known.entry-then-len-ge16.ensures.value,
+        known.entry-then-len-ge16-2.ensures.value, known.entry-then-len-ge16-3.ensures.value,
+        known.entry-then-len-ge16-4.ensures.value, known.entry-then-len-ge16-5.ensures.value,
+        known.entry-then-len-ge16-6.ensures.value, known.entry-then-len-ge16-7.ensures.value,
+        known.entry-then-len-ge16-8.ensures.value, known.entry-then-len-ge16-9.ensures.value,
+        known.entry-then-len-ge16-10.ensures.value, known.entry-then-len-ge16-11.ensures.value,
+        known.entry-then-len-ge16-12.ensures.value, known.entry-then-len-ge16-13.ensures.value,
+        known.entry-then-len-ge16-14.ensures.value, known.entry-then-len-ge16-15.ensures.value)
+      (sym (sixteen known.loop-rest.crc
+            known.element-rest.value known.element-rest-2.value known.element-rest-3.value
+            known.element-rest-4.value known.element-rest-5.value known.element-rest-6.value
+            known.element-rest-7.value known.element-rest-8.value known.element-rest-9.value
+            known.element-rest-10.value known.element-rest-11.value known.element-rest-12.value
+            known.element-rest-13.value known.element-rest-14.value known.element-rest-15.value
+            known.element-rest-16.value
+            known.middle-others.result.now known.ranges-loop-rest.crc)
+        ∙ ap (register known.loop-rest.crc) (sym
+            (known.element-rest.starts ∙ ap (λ it. known.element-rest.value ∷ it)
+            (known.element-rest-2.starts ∙ ap (λ it. known.element-rest-2.value ∷ it)
+            (known.element-rest-3.starts ∙ ap (λ it. known.element-rest-3.value ∷ it)
+            (known.element-rest-4.starts ∙ ap (λ it. known.element-rest-4.value ∷ it)
+            (known.element-rest-5.starts ∙ ap (λ it. known.element-rest-5.value ∷ it)
+            (known.element-rest-6.starts ∙ ap (λ it. known.element-rest-6.value ∷ it)
+            (known.element-rest-7.starts ∙ ap (λ it. known.element-rest-7.value ∷ it)
+            (known.element-rest-8.starts ∙ ap (λ it. known.element-rest-8.value ∷ it)
+            (known.element-rest-9.starts ∙ ap (λ it. known.element-rest-9.value ∷ it)
+            (known.element-rest-10.starts ∙ ap (λ it. known.element-rest-10.value ∷ it)
+            (known.element-rest-11.starts ∙ ap (λ it. known.element-rest-11.value ∷ it)
+            (known.element-rest-12.starts ∙ ap (λ it. known.element-rest-12.value ∷ it)
+            (known.element-rest-13.starts ∙ ap (λ it. known.element-rest-13.value ∷ it)
+            (known.element-rest-14.starts ∙ ap (λ it. known.element-rest-14.value ∷ it)
+            (known.element-rest-15.starts ∙ ap (λ it. known.element-rest-15.value ∷ it)
+            (known.element-rest-16.starts ∙ ap (λ it. known.element-rest-16.value ∷ it) known.middle-others.ensures.rest)))))))))))))))))
+        ∙ known.loop-rest.invariant)
+
+pub crc32-register-loop-byte-preserved {𝓁} : crc32-register-loop-byte-preserved-goal {𝓁}
+crc32-register-loop-byte-preserved known =
+    grind (one_more_byte known.loop-byte.crc known.in-Some.field-0.now known.borrow-next.new)
+
+-- ---- frame: reading one chunk
+
+pub frame-read_chunk-returns-then-len-ne6-clause-refuses {𝓁} : frame-read_chunk-returns-then-len-ne6-clause-refuses-goal {𝓁}
+frame-read_chunk-returns-then-len-ne6-clause-refuses known e is =
+    let cases : (length known.args.rest.now < known.args.len) ⊎ (known.args.len ≤ length known.args.rest.now) = omega in
+    elim cases [
+      inl short ↦ inl short
+    | inr fits ↦
+        let size = length-take_of_le known.args.len known.args.rest.now fits in
+        inr (rw known.if-kind-eq255.is
+            (chunk-start-fails (take known.args.len known.args.rest.now)
+              (λ same. known.if-len-ne6.is (sym size ∙ ap length same))))
+    ]
+
+pub frame-read_chunk-returns-then-kind-lt128-clause-refuses {𝓁} : frame-read_chunk-returns-then-kind-lt128-clause-refuses-goal {𝓁}
+frame-read_chunk-returns-then-kind-lt128-clause-refuses known e is =
+    inr (chunk-reserved known.args.kind (take known.args.len known.args.rest.now) known.if-kind.is known.if-kind-lt128.is)
+
+pub frame-read_chunk-returns-then-len-lt4-clause-refuses {𝓁} : frame-read_chunk-returns-then-len-lt4-clause-refuses-goal {𝓁}
+frame-read_chunk-returns-then-len-lt4-clause-refuses known e is =
+    let body = take known.args.len known.args.rest.now in
+    let small : length body ≤ known.args.len = grind only (length-take known.args.len known.args.rest.now) in
+    let never : (it : List ℕ)
+        → (length body < 4) ⊎ ((65536 < length it) ⊎ (little_endian (take 4 body) ≢ checksum it)) =
+      λ it. inl (omega (small, known.if-len-lt4.is)) in
+    let cases : (known.args.kind ≡ 0) ⊎ (known.args.kind ≡ 1) = omega known.if-kind-lt2.is in
+    inr
+      (elim cases [
+        inl zero_kind ↦
+          chunk-content-fails known.args.kind body (decompress (drop 4 body)) (inl (zero_kind, refl)) (λ it _. never it)
+      | inr one_kind ↦
+          chunk-content-fails known.args.kind body (Some (drop 4 body)) (inr (one_kind, refl)) (λ it _. never it)
+      ])
+
+pub frame-read_chunk-returns-then-len-gt65536-clause-refuses {𝓁} : frame-read_chunk-returns-then-len-gt65536-clause-refuses-goal {𝓁}
+frame-read_chunk-returns-then-len-gt65536-clause-refuses known e is =
+    let cases : (length known.args.rest.now < known.args.len) ⊎ (known.args.len ≤ length known.args.rest.now) = omega in
+    elim cases [
+      inl short ↦ inl short
+    | inr fits ↦
+        let body = take known.args.len known.args.rest.now in
+        let size : length body ≡ known.args.len = length-take_of_le known.args.len known.args.rest.now fits in
+        inr (chunk-content-fails known.args.kind body (Some (drop 4 body)) (inr (known.if-kind-eq1.is, refl))
+            (λ it same.
+              let one : drop 4 body ≡ it = cc only same in
+              inr (inl (subst (λ l. 65536 < length l) one
+                    (rw (length-drop 4 body) (omega (size, known.if-len-gt65536.is)))))))
+    ]
+
+pub frame-read_chunk-returns-then-body-eq89-clause-reads {𝓁} : frame-read_chunk-returns-then-body-eq89-clause-reads-goal {𝓁}
+frame-read_chunk-returns-then-body-eq89-clause-reads known is =
+    let body = take known.args.len known.args.rest.now in
+    let fits : known.args.len ≤ length known.args.rest.now = grind only (known.if-len-len.is, known.len-2.ensures.value) in
+    let size : length body ≡ known.args.len = length-take_of_le known.args.len known.args.rest.now fits in
+    let its_len : known.args.len ≡ 6 =
+      elim known.not-then-kind-eq255.branch [
+        inl way ↦ absurd (way.if-kind-eq255.is known.if-kind-eq255-2.is)
+      | inr way ↦ way.if-len-ne6.is
+      ] in
+    let front = known.split_at-body.ensures.front in
+    let same : known.split_at-body.result.0.now ≡ magic =
+      six_bytes known.split_at-body.result.0.now 115 78 97 80 112 89 (ap length front ∙ size ∙ its_len)
+        (known.element-body.is ∙ ap Some known.if-body-eq115.is)
+        (known.element-body-2.is ∙ ap Some known.if-body-eq78.is)
+        (known.element-body-3.is ∙ ap Some known.if-body-eq97.is)
+        (known.element-body-4.is ∙ ap Some known.if-body-eq80.is)
+        (known.element-body-5.is ∙ ap Some known.if-body-eq112.is)
+        (known.element-body-6.is ∙ ap Some known.if-body-eq89.is) in
+    (fits, ([], rw known.if-kind-eq255-2.is (chunk-start body (sym front ∙ same)),
+        known.end-out ∙ sym (append-nil known.args.out.old)))
+
+pub frame-read_chunk-returns-then-kind-eq255-clause-refuses {𝓁} : frame-read_chunk-returns-then-kind-eq255-clause-refuses-goal {𝓁}
+frame-read_chunk-returns-then-kind-eq255-clause-refuses known e is =
+    let body = take known.args.len known.args.rest.now in
+    let fits : known.args.len ≤ length known.args.rest.now = grind only (known.if-len-len.is, known.len-2.ensures.value) in
+    let size : length body ≡ known.args.len = length-take_of_le known.args.len known.args.rest.now fits in
+    let front = known.split_at-body.ensures.front in
+    let differs : (i right found : ℕ) → get_elem? magic i ≡ Some right
+        → get_elem? known.split_at-body.result.0.now i ≡ Some found → ¬ (found ≡ right) → body ≢ magic =
+      λ i right found there here other same.
+        other (cc only (sym here ∙ ap (λ l. get_elem? l i) (front ∙ same) ∙ there)) in
+    let wrong : body ≢ magic =
+      elim known.not-then-body-eq115.branch [
+        inl way ↦ differs 0 115 known.element-body.value refl known.element-body.is way.if-body-eq115.is
+      | inr (inl way) ↦ differs 1 78 way.element-body-2.value refl way.element-body-2.is way.if-body-eq78.is
+      | inr (inr (inl way)) ↦ differs 2 97 way.element-body-3.value refl way.element-body-3.is way.if-body-eq97.is
+      | inr (inr (inr (inl way))) ↦ differs 3 80 way.element-body-4.value refl way.element-body-4.is way.if-body-eq80.is
+      | inr (inr (inr (inr (inl way)))) ↦ differs 4 112 way.element-body-5.value refl way.element-body-5.is way.if-body-eq112.is
+      | inr (inr (inr (inr (inr way)))) ↦ differs 5 89 way.element-body-6.value refl way.element-body-6.is way.if-body-eq89.is
+      ] in
+    inr (rw known.if-kind-eq255-2.is (chunk-start-fails body wrong))
+
+pub frame-read_chunk-returns-then-kind-ge128-clause-reads {𝓁} : frame-read_chunk-returns-then-kind-ge128-clause-reads-goal {𝓁}
+frame-read_chunk-returns-then-kind-ge128-clause-reads known is =
+    let body = take known.args.len known.args.rest.now in
+    let fits : known.args.len ≤ length known.args.rest.now = grind only (known.if-len-len.is, known.len-2.ensures.value) in
+    let size : length body ≡ known.args.len = length-take_of_le known.args.len known.args.rest.now fits in
+    (fits, ([], chunk-skipped known.args.kind body known.if-kind-ge128.is known.if-kind-eq255-2.is,
+        known.end-out ∙ sym (append-nil known.args.out.old)))
+
+pub frame-read_chunk-returns-then-kind-eq1-clause-reads {𝓁} : frame-read_chunk-returns-then-kind-eq1-clause-reads-goal {𝓁}
+frame-read_chunk-returns-then-kind-eq1-clause-reads known is =
+    let few : known.args.kind < 2 = omega (known.if-kind-eq1-2.is) in
+    let body = take known.args.len known.args.rest.now in
+    let fits : known.args.len ≤ length known.args.rest.now = grind only (known.if-len-len.is, known.len-2.ensures.value) in
+    let size : length body ≡ known.args.len = length-take_of_le known.args.len known.args.rest.now fits in
+    let four : 4 ≤ known.args.len =
+      elim known.not-then-kind-lt2.branch [
+        inl way ↦ absurd (omega (way.if-kind-lt2.is, few))
+      | inr way ↦ way.if-len-lt4.is
+      ] in
+    let sum : known.load32-expected.result ≡ little_endian (take 4 body) =
+      known.load32-expected.ensures.value
+      ∙ ap (λ l. little_endian (take 4 l)) (known.split_at-sum.ensures.front ∙ ap (take 4) known.split_at-body.ensures.front)
+      ∙ ap little_endian (take-take 4 4 body) in
+    let stored : known.split_at-sum.result.1.now ≡ drop 4 body =
+      known.split_at-sum.ensures.rest ∙ ap (drop 4) known.split_at-body.ensures.front in
+    let which : Content known.args.kind body (Some (drop 4 body)) = inr (known.if-kind-eq1-2.is, refl) in
+    let gives = known.add_checked.ensures.adds is in
+    let small : length (drop 4 body) ≤ 65536 =
+      elim known.not-then-kind-eq1.branch [
+        inl way ↦ absurd (way.if-kind-eq1.is known.if-kind-eq1-2.is)
+      | inr way ↦ rw (length-drop 4 body) (omega (size, way.if-len-gt65536.is))
+      ] in
+    (fits, (drop 4 body,
+        chunk-content known.args.kind body (drop 4 body) (Some (drop 4 body)) which refl (omega (size, four)) small
+          (sym sum ∙ gives.0 ∙ ap checksum stored),
+        gives.1 ∙ ap (λ l. known.args.out.old ++ l) stored))
+
+pub frame-read_chunk-returns-then-kind-eq1-clause-refuses {𝓁} : frame-read_chunk-returns-then-kind-eq1-clause-refuses-goal {𝓁}
+frame-read_chunk-returns-then-kind-eq1-clause-refuses known e is =
+    let few : known.args.kind < 2 = omega (known.if-kind-eq1-2.is) in
+    let body = take known.args.len known.args.rest.now in
+    let fits : known.args.len ≤ length known.args.rest.now = grind only (known.if-len-len.is, known.len-2.ensures.value) in
+    let size : length body ≡ known.args.len = length-take_of_le known.args.len known.args.rest.now fits in
+    let four : 4 ≤ known.args.len =
+      elim known.not-then-kind-lt2.branch [
+        inl way ↦ absurd (omega (way.if-kind-lt2.is, few))
+      | inr way ↦ way.if-len-lt4.is
+      ] in
+    let sum : known.load32-expected.result ≡ little_endian (take 4 body) =
+      known.load32-expected.ensures.value
+      ∙ ap (λ l. little_endian (take 4 l)) (known.split_at-sum.ensures.front ∙ ap (take 4) known.split_at-body.ensures.front)
+      ∙ ap little_endian (take-take 4 4 body) in
+    let stored : known.split_at-sum.result.1.now ≡ drop 4 body =
+      known.split_at-sum.ensures.rest ∙ ap (drop 4) known.split_at-body.ensures.front in
+    let which : Content known.args.kind body (Some (drop 4 body)) = inr (known.if-kind-eq1-2.is, refl) in
+    let gives = known.add_checked.ensures.refuses e is in
+    inr (chunk-content-fails known.args.kind body (Some (drop 4 body)) which
+        (λ it same.
+          let one : drop 4 body ≡ it = cc only same in
+          inr (inr (λ right. gives (sum ∙ right ∙ ap checksum (sym (stored ∙ one)))))))
+
+pub frame-read_chunk-returns-in-Err-clause-refuses {𝓁} : frame-read_chunk-returns-in-Err-clause-refuses-goal {𝓁}
+frame-read_chunk-returns-in-Err-clause-refuses known e is =
+    let zero_kind : known.args.kind ≡ 0 =
+      elim known.not-then-kind.branch [
+        inl way ↦ omega (way.if-kind.is, known.if-kind-eq1-2.is)
+      | inr way ↦ absurd (omega (way.if-kind-lt128.is, known.if-kind-ge128.is))
+      ] in
+    let few : known.args.kind < 2 = omega zero_kind in
+    let body = take known.args.len known.args.rest.now in
+    let fits : known.args.len ≤ length known.args.rest.now = grind only (known.if-len-len.is, known.len-2.ensures.value) in
+    let size : length body ≡ known.args.len = length-take_of_le known.args.len known.args.rest.now fits in
+    let four : 4 ≤ known.args.len =
+      elim known.not-then-kind-lt2.branch [
+        inl way ↦ absurd (omega (way.if-kind-lt2.is, few))
+      | inr way ↦ way.if-len-lt4.is
+      ] in
+    let sum : known.load32-expected.result ≡ little_endian (take 4 body) =
+      known.load32-expected.ensures.value
+      ∙ ap (λ l. little_endian (take 4 l)) (known.split_at-sum.ensures.front ∙ ap (take 4) known.split_at-body.ensures.front)
+      ∙ ap little_endian (take-take 4 4 body) in
+    let stored : known.split_at-sum.result.1.now ≡ drop 4 body =
+      known.split_at-sum.ensures.rest ∙ ap (drop 4) known.split_at-body.ensures.front in
+    let which : Content known.args.kind body (decompress (drop 4 body)) = inl (zero_kind, refl) in
+    inr (chunk-content-fails known.args.kind body (decompress (drop 4 body)) which
+        (λ it gives.
+          let sized = decompress-sized (drop 4 body) it gives in
+          let states = known.decompress_len.ensures.stated sized.0 (ap preamble stored ∙ sized.1) in
+          absurd (cc only (states, known.in-Err.is))))
+
+pub frame-read_chunk-returns-then-size-gt65536-clause-refuses {𝓁} : frame-read_chunk-returns-then-size-gt65536-clause-refuses-goal {𝓁}
+frame-read_chunk-returns-then-size-gt65536-clause-refuses known e is =
+    let zero_kind : known.args.kind ≡ 0 =
+      elim known.not-then-kind.branch [
+        inl way ↦ omega (way.if-kind.is, known.if-kind-eq1-2.is)
+      | inr way ↦ absurd (omega (way.if-kind-lt128.is, known.if-kind-ge128.is))
+      ] in
+    let few : known.args.kind < 2 = omega zero_kind in
+    let body = take known.args.len known.args.rest.now in
+    let fits : known.args.len ≤ length known.args.rest.now = grind only (known.if-len-len.is, known.len-2.ensures.value) in
+    let size : length body ≡ known.args.len = length-take_of_le known.args.len known.args.rest.now fits in
+    let four : 4 ≤ known.args.len =
+      elim known.not-then-kind-lt2.branch [
+        inl way ↦ absurd (omega (way.if-kind-lt2.is, few))
+      | inr way ↦ way.if-len-lt4.is
+      ] in
+    let sum : known.load32-expected.result ≡ little_endian (take 4 body) =
+      known.load32-expected.ensures.value
+      ∙ ap (λ l. little_endian (take 4 l)) (known.split_at-sum.ensures.front ∙ ap (take 4) known.split_at-body.ensures.front)
+      ∙ ap little_endian (take-take 4 4 body) in
+    let stored : known.split_at-sum.result.1.now ≡ drop 4 body =
+      known.split_at-sum.ensures.rest ∙ ap (drop 4) known.split_at-body.ensures.front in
+    let which : Content known.args.kind body (decompress (drop 4 body)) = inl (zero_kind, refl) in
+    inr (chunk-content-fails known.args.kind body (decompress (drop 4 body)) which
+        (λ it gives.
+          let sized = decompress-sized (drop 4 body) it gives in
+          let states = known.decompress_len.ensures.stated sized.0 (ap preamble stored ∙ sized.1) in
+          let same : sized.0.0 ≡ known.in-Ok.field-0 = cc only (states, known.in-Ok.is) in
+          inr (inl (omega (sized.2, same, known.if-size-gt65536.is)))))
+
+pub frame-read_chunk-returns-clause-reads {𝓁} : frame-read_chunk-returns-clause-reads-goal {𝓁}
+frame-read_chunk-returns-clause-reads known is =
+    let zero_kind : known.args.kind ≡ 0 =
+      elim known.not-then-kind.branch [
+        inl way ↦ omega (way.if-kind.is, known.if-kind-eq1-2.is)
+      | inr way ↦ absurd (omega (way.if-kind-lt128.is, known.if-kind-ge128.is))
+      ] in
+    let few : known.args.kind < 2 = omega zero_kind in
+    let body = take known.args.len known.args.rest.now in
+    let fits : known.args.len ≤ length known.args.rest.now = grind only (known.if-len-len.is, known.len-2.ensures.value) in
+    let size : length body ≡ known.args.len = length-take_of_le known.args.len known.args.rest.now fits in
+    let four : 4 ≤ known.args.len =
+      elim known.not-then-kind-lt2.branch [
+        inl way ↦ absurd (omega (way.if-kind-lt2.is, few))
+      | inr way ↦ way.if-len-lt4.is
+      ] in
+    let sum : known.load32-expected.result ≡ little_endian (take 4 body) =
+      known.load32-expected.ensures.value
+      ∙ ap (λ l. little_endian (take 4 l)) (known.split_at-sum.ensures.front ∙ ap (take 4) known.split_at-body.ensures.front)
+      ∙ ap little_endian (take-take 4 4 body) in
+    let stored : known.split_at-sum.result.1.now ≡ drop 4 body =
+      known.split_at-sum.ensures.rest ∙ ap (drop 4) known.split_at-body.ensures.front in
+    let which : Content known.args.kind body (decompress (drop 4 body)) = inl (zero_kind, refl) in
+    elim known.match-decompress.branch [
+      inl way ↦
+        let n = way.in-Ok-decompress.field-0 in
+        let gives = known.decompress.ensures.decodes n way.in-Ok-decompress.is in
+        let adds = way.add_checked-in-Ok.ensures.adds (sym way.value-is ∙ is) in
+        let it = take n known.borrow-decompress.new in
+        let small : length it ≤ 65536 =
+          grind only (length-take n known.borrow-decompress.new, gives.1, known.requires.0) in
+        (fits, (it,
+            chunk-content known.args.kind body it (decompress (drop 4 body)) which
+              (ap decompress (sym stored) ∙ gives.0) (omega (size, four)) small
+              (sym sum ∙ adds.0 ∙ ap checksum way.split_at.ensures.front),
+            adds.1 ∙ ap (λ l. known.args.out.old ++ l) way.split_at.ensures.front))
+    | inr way ↦ absurd (cc only (is, way.value-is))
+    ]
+
+pub frame-read_chunk-returns-clause-refuses {𝓁} : frame-read_chunk-returns-clause-refuses-goal {𝓁}
+frame-read_chunk-returns-clause-refuses known e is =
+    let zero_kind : known.args.kind ≡ 0 =
+      elim known.not-then-kind.branch [
+        inl way ↦ omega (way.if-kind.is, known.if-kind-eq1-2.is)
+      | inr way ↦ absurd (omega (way.if-kind-lt128.is, known.if-kind-ge128.is))
+      ] in
+    let few : known.args.kind < 2 = omega zero_kind in
+    let body = take known.args.len known.args.rest.now in
+    let fits : known.args.len ≤ length known.args.rest.now = grind only (known.if-len-len.is, known.len-2.ensures.value) in
+    let size : length body ≡ known.args.len = length-take_of_le known.args.len known.args.rest.now fits in
+    let four : 4 ≤ known.args.len =
+      elim known.not-then-kind-lt2.branch [
+        inl way ↦ absurd (omega (way.if-kind-lt2.is, few))
+      | inr way ↦ way.if-len-lt4.is
+      ] in
+    let sum : known.load32-expected.result ≡ little_endian (take 4 body) =
+      known.load32-expected.ensures.value
+      ∙ ap (λ l. little_endian (take 4 l)) (known.split_at-sum.ensures.front ∙ ap (take 4) known.split_at-body.ensures.front)
+      ∙ ap little_endian (take-take 4 4 body) in
+    let stored : known.split_at-sum.result.1.now ≡ drop 4 body =
+      known.split_at-sum.ensures.rest ∙ ap (drop 4) known.split_at-body.ensures.front in
+    let which : Content known.args.kind body (decompress (drop 4 body)) = inl (zero_kind, refl) in
+    inr (chunk-content-fails known.args.kind body (decompress (drop 4 body)) which
+        (λ it whole.
+          elim known.match-decompress.branch [
+            inl way ↦
+              let n = way.in-Ok-decompress.field-0 in
+              let gives = known.decompress.ensures.decodes n way.in-Ok-decompress.is in
+              let refuses = way.add_checked-in-Ok.ensures.refuses e (sym way.value-is ∙ is) in
+              let one : take n known.borrow-decompress.new ≡ it =
+                cc only (sym gives.0 ∙ ap decompress stored ∙ whole) in
+              inr (inr (λ right.
+                    refuses (sum ∙ right ∙ ap checksum (sym (way.split_at.ensures.front ∙ one)))))
+          | inr way ↦
+              elim (known.decompress.ensures.refuses way.in-Err-decompress.field-0 way.in-Err-decompress.is) [
+                inl none ↦ absurd (cc only (none, ap decompress stored, whole))
+              | inr (short, _) ↦
+                  let sized = decompress-sized (drop 4 body) it whole in
+                  let says : preamble known.split_at-sum.result.1.now ≡ Some sized.0 = ap preamble stored ∙ sized.1 in
+                  let states = known.decompress_len.ensures.stated sized.0 says in
+                  let same : sized.0.0 ≡ known.in-Ok.field-0 = cc only (states, known.in-Ok.is) in
+                  absurd (omega (short, stated known.split_at-sum.result.1.now sized.0 says, same,
+                        known.if-size-gt65536.is, known.requires.0))
+              ]
+          ]))
+
+-- ---- frame: writing
+
+number_3 : (n : ℕ) → little_endian (n % 256 ∷ n / 256 % 256 ∷ n / 65536 ∷ []) ≡ n
+unfolding little_endian
+number_3 n = omega
+
+number_4 : (n : ℕ) → little_endian (n % 256 ∷ n / 256 % 256 ∷ n / 65536 % 256 ∷ n / 16777216 ∷ []) ≡ n
+unfolding little_endian
+number_4 n = omega
+
+pub frame-write_chunk-returns {𝓁} : frame-write_chunk-returns-goal {𝓁}
+frame-write_chunk-returns known =
+    let n = known.len-2.result in
+    let sum = known.args.sum in
+    let size = n % 256 ∷ n / 256 % 256 ∷ n / 65536 ∷ [] in
+    let stated_sum = sum % 256 ∷ sum / 256 % 256 ∷ sum / 65536 % 256 ∷ sum / 16777216 ∷ [] in
+    let first : known.borrow-extend_from_slice.new ≡ known.args.out.old ++ (known.args.kind ∷ (size ++ stated_sum)) =
+      grind (auto) in
+    let second : known.args.out.new ≡ known.borrow-extend_from_slice.new ++ known.args.data.now = grind (auto) in
+    let small : n ≡ 4 + length known.args.data.now = omega (known.len-2.is, known.len.ensures.value) in
+    (size, stated_sum,
+      second ∙ ap (λ l. l ++ known.args.data.now) first
+        ∙ append_assoc known.args.out.old (known.args.kind ∷ (size ++ stated_sum)) known.args.data.now,
+      refl, number_3 n ∙ small, refl, number_4 sum)
+
+pub frame-compress_vec-returns-then-is_empty {𝓁} : frame-compress_vec-returns-then-is_empty-goal {𝓁}
+frame-compress_vec-returns-then-is_empty known =
+    let none = no_bytes known.args.input.now known.is_empty.result known.is_empty.ensures.value known.if-is_empty.is in
+    ap unframed known.new-out.ensures.value ∙ unframed-nil ∙ ap Some (sym none)
+
+pub frame-compress_vec-blocks-init {𝓁} : frame-compress_vec-blocks-init-goal {𝓁}
+frame-compress_vec-blocks-init known =
+    let out : known.borrow-extend_from_slice.new ≡ 255 ∷ 6 ∷ 0 ∷ 0 ∷ 115 ∷ 78 ∷ 97 ∷ 80 ∷ 112 ∷ 89 ∷ [] = grind (auto) in
+    (omega, known.vec!from_zero-buf.ensures.len,
+      (λ more. ap (λ l. stream (l ++ more) []) out ∙ start_written more),
+      (6 ∷ 0 ∷ 0 ∷ 115 ∷ 78 ∷ 97 ∷ 80 ∷ 112 ∷ 89 ∷ [], out))
+
+-- One more chunk at the end of a stream
+one_chunk : (out new block prior : List ℕ) (kind : ℕ) (size stated_sum content : List ℕ)
+    → ((more : List ℕ) → stream (out ++ more) [] ≡ stream more prior)
+    → ((tail : List ℕ) × (out ≡ 255 ∷ tail))
+    → new ≡ out ++ (kind ∷ (size ++ (stated_sum ++ content)))
+    → length size ≡ 3 → little_endian size ≡ 4 + length content → length content ≤ 65536 → length stated_sum ≡ 4
+    → chunk kind (stated_sum ++ content) ≡ Some block
+    → ((more : List ℕ) → stream (new ++ more) [] ≡ stream more (prior ++ block))
+      × ((tail : List ℕ) × (new ≡ 255 ∷ tail))
+one_chunk out new block prior kind size stated_sum content so_far (tail, tail_is) new_is three size_is small four gives =
+    let added = kind ∷ (size ++ (stated_sum ++ content)) in
+    ((λ more.
+          ap (λ l. stream (l ++ more) []) new_is ∙ ap (λ l. stream l []) (append_assoc out added more)
+          ∙ so_far (added ++ more)
+          ∙ chunk_written kind size stated_sum block content more prior three size_is small four gives),
+      (tail ++ added, new_is ∙ ap (λ l. l ++ added) tail_is))
+
+pub frame-compress_vec-blocks-preserved {𝓁} : frame-compress_vec-blocks-preserved-goal {𝓁}
+frame-compress_vec-blocks-preserved known =
+    let inv = known.blocks.invariant in
+    let input = known.args.input.now in
+    let start = known.blocks.start in
+    let block = known.split_at-block.result.0.now in
+    let count = known.min.result in
+    let more : start < length input = grind only (known.blocks-test.is, known.len.ensures.value) in
+    let count_is : count ≡ min 65536 (length input - start) =
+      known.min.ensures.value ∙ ap (λ n. min 65536 (n - start)) known.len-2.ensures.value in
+    let block_is : block ≡ take count (drop start input) =
+      known.split_at-block.ensures.front ∙ ap (take count) known.split_at.ensures.rest in
+    let size : length block ≡ count =
+      ap length block_is
+      ∙ length-take_of_le count (drop start input) (rw (length-drop start input, count_is) grind) in
+    let small : length block ≤ 65536 = rw (size, count_is) grind in
+    let start_is : known.start.result ≡ start + count = known.start.is ∙ ap (λ n. start + n) (known.len-5.ensures.value ∙ size) in
+    let inside : start + count ≤ length input = rw count_is grind in
+    let whole : take start input ++ block ≡ take (start + count) input =
+      ap (λ l. take start input ++ l) block_is ∙ sym (take-add start count input) in
+    let step : ((more : List ℕ) → stream (known.if-size-len.out ++ more) [] ≡ stream more (take start input ++ block))
+        × ((tail : List ℕ) × (known.if-size-len.out ≡ 255 ∷ tail)) =
+      elim known.if-size-len.branch [
+        inl way ↦
+          let (sizes, stated_sum, new_is, three, size_is, four, sum) = way.write_chunk.ensures.value in
+          let body : take 4 (stated_sum ++ block) ≡ stated_sum =
+            ap (λ n. take n (stated_sum ++ block)) (sym four) ∙ take_left stated_sum block in
+          let rest : drop 4 (stated_sum ++ block) ≡ block =
+            ap (λ n. drop n (stated_sum ++ block)) (sym four) ∙ drop_left stated_sum block in
+          one_chunk known.blocks.out known.if-size-len.out block (take start input) 1 sizes stated_sum block inv.2 inv.3
+            (way.out-is ∙ new_is) three size_is small four
+            (chunk-content 1 (stated_sum ++ block) block (Some (drop 4 (stated_sum ++ block))) (inr (refl, refl))
+              (ap Some rest) (omega (length-append stated_sum block, four)) small
+              (ap little_endian body ∙ sum ∙ way.checksum.ensures.value))
+      | inr way ↦
+          let (sizes, stated_sum, new_is, three, size_is, four, sum) =
+            way.write_chunk-else-size-len.ensures.value in
+          let content = way.split_at-else-size-len.result.0.now in
+          let code_small : known.match-compress.size < 65536 =
+            omega (way.if-size-len.is, known.len-3.ensures.value, small) in
+          let gives : decompress content ≡ Some block =
+            elim known.match-compress.branch [
+              inl ok ↦
+                ap decompress
+                    (way.split_at-else-size-len.ensures.front
+                      ∙ ap (λ n. take n way.as_slice.result.now) ok.size-is
+                      ∙ ap (take ok.in-Ok.field-0) (way.as_slice.ensures.value ∙ known.as_mut_slice.ensures.after
+                          ∙ known.end-value))
+                ∙ (known.compress.ensures.encodes ok.in-Ok.field-0 ok.in-Ok.is).0
+            | inr wrong ↦
+                absurd (omega (way.if-size-len.is, wrong.size-is, wrong.len-size.ensures.value,
+                      known.len-3.ensures.value))
+            ] in
+          let content_small : length content ≤ 65536 =
+            grind only (way.split_at-else-size-len.ensures.front, code_small,
+              length-take known.match-compress.size way.as_slice.result.now) in
+          let body : take 4 (stated_sum ++ content) ≡ stated_sum =
+            ap (λ n. take n (stated_sum ++ content)) (sym four) ∙ take_left stated_sum content in
+          let rest : drop 4 (stated_sum ++ content) ≡ content =
+            ap (λ n. drop n (stated_sum ++ content)) (sym four) ∙ drop_left stated_sum content in
+          one_chunk known.blocks.out known.if-size-len.out block (take start input) 0 sizes stated_sum content inv.2 inv.3
+            (way.out-is ∙ new_is) three size_is content_small four
+            (chunk-content 0 (stated_sum ++ content) block (decompress (drop 4 (stated_sum ++ content)))
+              (inl (refl, refl)) (ap decompress rest ∙ gives) (omega (length-append stated_sum content, four)) small
+              (ap little_endian body ∙ sum ∙ way.checksum-else-size-len.ensures.value))
+      ] in
+    let buf : length known.borrow-as_mut_slice.new ≡ 76490 =
+      ap length (known.as_mut_slice.ensures.after ∙ known.end-value) ∙ known.borrow.length
+      ∙ ap length known.as_mut_slice.ensures.before ∙ inv.1 in
+    rw start_is
+      (inside, buf,
+        subst (λ l. (more : List ℕ) → stream (known.if-size-len.out ++ more) [] ≡ stream more l) whole step.0,
+        step.1)
+
+pub frame-compress_vec-returns {𝓁} : frame-compress_vec-returns-goal {𝓁}
+frame-compress_vec-returns known =
+    let inv = known.blocks.invariant in
+    let input = known.args.input.now in
+    let done : known.blocks.start ≡ length input = omega (inv.0, known.blocks-test.is, known.len.ensures.value) in
+    let all : take known.blocks.start input ≡ input = ap (λ k. take k input) done ∙ take-length input in
+    started known.blocks.out input (λ more. inv.2 more ∙ ap (stream more) all) inv.3.0 inv.3.1
+
+-- ---- frame: reading
+
+nothing_there : (list : List ℕ) → length list ≡ 0 → list ≡ []
+nothing_there [] _ = refl
+nothing_there (x ∷ list) size = absurd (omega size)
+
+pub frame-decompress_vec-returns-then-len-lt4-clause-refuses {𝓁} : frame-decompress_vec-returns-then-len-lt4-clause-refuses-goal {𝓁}
+frame-decompress_vec-returns-then-len-lt4-clause-refuses known e is =
+    let inv = known.chunks.invariant in
+    let bytes = known.args.bytes.now in
+    let at = known.chunks.at in
+    let inside : at < length bytes = grind only (known.chunks-test.is, known.len.ensures.value) in
+    let here = get_elem?-eq-get_or bytes 0 {n = at} inside in
+    nothing_left at bytes known.chunks.out inv.3 inside inv.2
+      (short_chunk at (get_or bytes at 0) bytes known.chunks.out here
+        (grind only (known.if-len-lt4.is, known.len-2.ensures.value)))
+
+pub frame-decompress_vec-returns-then-kind-ne255-clause-refuses {𝓁} : frame-decompress_vec-returns-then-kind-ne255-clause-refuses-goal {𝓁}
+frame-decompress_vec-returns-then-kind-ne255-clause-refuses known e is =
+    wrong_start known.chunks.at known.element-bytes.value known.args.bytes.now known.if-at-eq0.is known.element-bytes.is
+      known.if-kind-ne255.is
+
+pub frame-decompress_vec-returns-then-len-gt76490-clause-refuses {𝓁} : frame-decompress_vec-returns-then-len-gt76490-clause-refuses-goal {𝓁}
+frame-decompress_vec-returns-then-len-gt76490-clause-refuses known e is =
+    let inv = known.chunks.invariant in
+    let bytes = known.args.bytes.now in
+    let at = known.chunks.at in
+    let inside : at < length bytes = grind only (known.chunks-test.is, known.len.ensures.value) in
+    let len_is : known.len-3.result ≡ little_endian (take 3 (drop (at + 1) bytes)) =
+      known.len-3.is
+      ∙ three_more at known.element-bytes-2.value known.element-bytes-3.value known.element-bytes-4.value bytes
+          known.element-bytes-2.is known.element-bytes-3.is known.element-bytes-4.is in
+    nothing_left at bytes known.chunks.out inv.3 inside inv.2
+      (bad_chunk at known.element-bytes.value known.len-3.result bytes known.chunks.out known.element-bytes.is len_is
+        (inl known.if-len-gt76490.is))
+
+pub frame-decompress_vec-returns-in-Err-clause-refuses {𝓁} : frame-decompress_vec-returns-in-Err-clause-refuses-goal {𝓁}
+frame-decompress_vec-returns-in-Err-clause-refuses known e is =
+    let inv = known.chunks.invariant in
+    let bytes = known.args.bytes.now in
+    let at = known.chunks.at in
+    let inside : at < length bytes = grind only (known.chunks-test.is, known.len.ensures.value) in
+    let len_is : known.len-3.result ≡ little_endian (take 3 (drop (at + 1) bytes)) =
+      known.len-3.is
+      ∙ three_more at known.element-bytes-2.value known.element-bytes-3.value known.element-bytes-4.value bytes
+          known.element-bytes-2.is known.element-bytes-3.is known.element-bytes-4.is in
+    nothing_left at bytes known.chunks.out inv.3 inside inv.2
+      (bad_chunk at known.element-bytes.value known.len-3.result bytes known.chunks.out known.element-bytes.is len_is
+        (inr (subst (λ l. (length l < known.len-3.result)
+                ⊎ (chunk known.element-bytes.value (take known.len-3.result l) ≡ None))
+            known.split_at-rest.ensures.rest
+            (known.read_chunk.ensures.refuses known.in-Err.field-0 known.in-Err.is))))
+
+pub frame-decompress_vec-chunks-preserved {𝓁} : frame-decompress_vec-chunks-preserved-goal {𝓁}
+frame-decompress_vec-chunks-preserved known =
+    let inv = known.chunks.invariant in
+    let bytes = known.args.bytes.now in
+    let at = known.chunks.at in
+    let inside : at < length bytes = grind only (known.chunks-test.is, known.len.ensures.value) in
+    let len_is : known.len-3.result ≡ little_endian (take 3 (drop (at + 1) bytes)) =
+      known.len-3.is
+      ∙ three_more at known.element-bytes-2.value known.element-bytes-3.value known.element-bytes-4.value bytes
+          known.element-bytes-2.is known.element-bytes-3.is known.element-bytes-4.is in
+    let len = known.len-3.result in
+    let gives = known.read_chunk.ensures.reads known.in-Ok.is in
+    let rest : known.split_at-rest.result.1.now ≡ drop (at + 4) bytes = known.split_at-rest.ensures.rest in
+    let enough : 4 ≤ length bytes - at = grind only (known.if-len-lt4.is, known.len-2.ensures.value) in
+    let fits : len ≤ length (drop (at + 4) bytes) = subst (λ l. len ≤ length l) rest gives.0 in
+    let starts : (¬ (at ≡ 0)) ⊎ (known.element-bytes.value ≡ 255) =
+      elim known.not-then-at-eq0.branch [ inl way ↦ inl way.if-at-eq0.is | inr way ↦ inr way.if-kind-ne255.is ] in
+    let buf : length known.borrow-as_mut_slice.new ≡ 65536 =
+      ap length (known.as_mut_slice.ensures.after ∙ known.end-value) ∙ known.borrow.length
+      ∙ ap length known.as_mut_slice.ensures.before ∙ inv.1 in
+    rw known.at.is
+      (omega (fits, length-drop (at + 4) bytes, enough), buf,
+        inv.2
+          ∙ next_chunk at known.element-bytes.value len bytes known.chunks.out gives.1.0 known.element-bytes.is enough len_is
+              known.if-len-gt76490.is fits
+              (ap (λ l. chunk known.element-bytes.value (take len l)) (sym rest) ∙ gives.1.1)
+          ∙ ap (stream (drop (at + (4 + len)) bytes)) (sym gives.1.2),
+        inr (with_start at known.element-bytes.value bytes known.chunks.out inv.3 known.element-bytes.is starts))
+
+pub frame-decompress_vec-returns-clause-decodes {𝓁} : frame-decompress_vec-returns-clause-decodes-goal {𝓁}
+frame-decompress_vec-returns-clause-decodes known out is =
+    let inv = known.chunks.invariant in
+    let bytes = known.args.bytes.now in
+    let at = known.chunks.at in
+    let done : length bytes ≤ at = grind only (known.chunks-test.is, known.len.ensures.value) in
+    let same : known.chunks.out ≡ out = cc only is in
+    let all : stream bytes [] ≡ Some out =
+      inv.2 ∙ ap (λ l. stream l known.chunks.out) (drop_of_length-le bytes {i = at} done) ∙ stream-nil known.chunks.out
+      ∙ ap Some same in
+    elim inv.3 [
+      inl (start_is, none) ↦
+        let empty : bytes ≡ [] = nothing_there bytes (omega (done, start_is)) in
+        ap unframed empty ∙ unframed-nil ∙ ap Some (sym none ∙ same)
+    | inr whole ↦ whole ∙ all
+    ]

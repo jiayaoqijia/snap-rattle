@@ -1,0 +1,66 @@
+-- Copyright 2026 The snap-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What follows from the definitions, for callers.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.snap.specs use after, decompress, preamble, register, run, stated_length, varint
+
+-- Decompressed data has the stated length.
+pub decompress-sized : (bytes out : List ℕ) → decompress bytes ≡ Some out
+    → (it : ℕ × ℕ) × (preamble bytes ≡ Some it) × (length out ≡ it.0)
+unfolding decompress
+decompress-sized bytes out is = go (preamble bytes) refl is
+  where
+    rest : (it : ℕ × ℕ) (all : Option (List ℕ))
+        → elim all [ None ↦ None | Some o ↦ cond (eqb (length o) it.0) (Some o) None ] ≡ Some out → length out ≡ it.0
+    rest it None wrong = absurd (cc only wrong)
+    rest it (Some o) right = tested (eqb (length o) it.0) refl right
+      where
+        tested : (test : Bool) → eqb (length o) it.0 ≡ test → cond test (Some o) None ≡ Some out → length out ≡ it.0
+        tested false _ wrong = absurd (cc only wrong)
+        tested true ok same = let one : o ≡ out = cc only same in ap length (sym one) ∙ grind only ok
+    go : (stated : Option (ℕ × ℕ)) → preamble bytes ≡ stated
+        → elim stated [
+            None ↦ None
+          | Some it ↦
+              elim (run (drop it.1 bytes) []) [ None ↦ None | Some o ↦ cond (eqb (length o) it.0) (Some o) None ]
+          ] ≡ Some out
+        → (it : ℕ × ℕ) × (preamble bytes ≡ Some it) × (length out ≡ it.0)
+    go None _ wrong = absurd (cc only wrong)
+    go (Some it) says right = (it, says, rest it (run (drop it.1 bytes) []) right)
+
+pub decompress-stated : (bytes out : List ℕ) → decompress bytes ≡ Some out → stated_length bytes ≡ length out
+decompress-stated bytes out is =
+    let sized = decompress-sized bytes out is in rw sized.1 (sym sized.2)
+
+-- A block stands for less than 4 GiB.
+pub decompress-small : (bytes out : List ℕ) → decompress bytes ≡ Some out → length out ≤ 4294967295
+unfolding preamble
+decompress-small bytes out is =
+    let sized = decompress-sized bytes out is in
+    let small = sized.1 in
+    grind only (small, sized.2)
+
+-- No bytes at all stand for nothing.
+pub decompress-nil : decompress [] ≡ None
+unfolding decompress preamble varint
+decompress-nil = refl
+
+-- A checksum can be computed in pieces.
+pub register-append : (crc : ℕ) (xs ys : List ℕ) → register crc (xs ++ ys) ≡ register (register crc xs) ys
+unfolding register
+register-append crc [] ys = refl
+register-append crc (x ∷ xs) ys = register-append (after 8 (bit_xor crc x)) xs ys

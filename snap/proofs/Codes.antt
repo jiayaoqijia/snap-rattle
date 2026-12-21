@@ -1,0 +1,342 @@
+-- Copyright 2026 The snap-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- Elements one after another, and what the encoder writes.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.snap.specs use Copies, Encodes, Step, copied, copy, element, elements as all_elements, literal, literal_size,
+    little_endian, run
+from Rattle.snap.crate.proofs.Elements use
+    CopyTag, any_copy, any_fuel, copy_fits, long_literal, run-fails, run-nil, run-step, short_literal, shrinks
+from Rattle.snap.crate.proofs.Repeating use length-copied
+from native.List use
+    drop-append, drop-append_of_le, drop-drop, drop_left, drop_of_length-le, get_or-append, get_or-append_right, get_or-drop, get_or-take,
+    length-append, length-drop, length-take, length-take_of_le, take-add, take-append, take-append_of_le, take-take,
+    take_left, take_of_length-le
+
+-- ---- What follows an element makes no difference to it
+
+literal-more : (count : ℕ) (rest more out : List ℕ) (next : Step)
+    → literal count rest out ≡ Some next → literal count (rest ++ more) out ≡ Some (next.0 ++ more, next.1)
+literal-more count rest more out next is = go (leb count (length rest)) refl is
+  where
+    go : (test : Bool) → leb count (length rest) ≡ test
+        → cond {A = Option Step} test (Some (drop count rest, out ++ take count rest)) None ≡ Some next
+        → literal count (rest ++ more) out ≡ Some (next.0 ++ more, next.1)
+    go false _ wrong = absurd (cc only wrong)
+    go true ok right =
+        let fits : count ≤ length rest = grind only ok in
+        let fits_more : leb count (length (rest ++ more)) ≡ true = grind only (length-append rest more, fits) in
+        let left : drop count (rest ++ more) ≡ drop count rest ++ more = drop-append_of_le count rest more fits in
+        let same : take count (rest ++ more) ≡ take count rest = take-append_of_le count rest more fits in
+        let parts : (drop count rest ≡ next.0) × (out ++ take count rest ≡ next.1) = (cc only right, cc only right) in
+        rw (fits_more, left, same, parts.0, parts.1) refl
+
+copy-more : (count offset : ℕ) (rest more out : List ℕ) (next : Step)
+    → copy count offset rest out ≡ Some next → copy count offset (rest ++ more) out ≡ Some (next.0 ++ more, next.1)
+copy-more count offset rest more out next is = go (leb 1 offset && leb offset (length out)) is
+  where
+    go : (test : Bool) → cond {A = Option Step} test (Some (rest, copied count offset out)) None ≡ Some next
+        → cond {A = Option Step} test (Some (rest ++ more, copied count offset out)) None ≡ Some (next.0 ++ more, next.1)
+    go false wrong = absurd (cc only wrong)
+    go true right =
+        let parts : (rest ≡ next.0) × (copied count offset out ≡ next.1) = (cc only right, cc only right) in
+        rw (parts.0, parts.1) refl
+
+number-more : (width : ℕ) (rest more : List ℕ) (it : ℕ → List ℕ → Option Step) (next : Step)
+    → ((n : ℕ) (after : List ℕ) → it n after ≡ Some next → it n (after ++ more) ≡ Some (next.0 ++ more, next.1))
+    → cond (leb width (length rest)) (it (little_endian (take width rest)) (drop width rest)) None ≡ Some next
+    → cond (leb width (length (rest ++ more)))
+        (it (little_endian (take width (rest ++ more))) (drop width (rest ++ more))) None
+    ≡ Some (next.0 ++ more, next.1)
+number-more width rest more it next each is = go (leb width (length rest)) refl is
+  where
+    go : (test : Bool) → leb width (length rest) ≡ test
+        → cond test (it (little_endian (take width rest)) (drop width rest)) None ≡ Some next
+        → cond (leb width (length (rest ++ more)))
+            (it (little_endian (take width (rest ++ more))) (drop width (rest ++ more))) None
+        ≡ Some (next.0 ++ more, next.1)
+    go false _ wrong = absurd (cc only wrong)
+    go true ok right =
+        let fits : width ≤ length rest = grind only ok in
+        let fits_more : leb width (length (rest ++ more)) ≡ true = grind only (length-append rest more, fits) in
+        let left : drop width (rest ++ more) ≡ drop width rest ++ more = drop-append_of_le width rest more fits in
+        let same : take width (rest ++ more) ≡ take width rest = take-append_of_le width rest more fits in
+        rw (fits_more, left, same) (each (little_endian (take width rest)) (drop width rest) right)
+
+pub element-more : (tag : ℕ) (rest more out : List ℕ) (next : Step)
+    → element tag rest out ≡ Some next → element tag (rest ++ more) out ≡ Some (next.0 ++ more, next.1)
+unfolding element
+element-more tag rest more out next is = go (eqb (tag % 4) 0) (ltb (tag / 4) 60) (eqb (tag % 4) 1) (eqb (tag % 4) 2) is
+  where
+    pieces : List ℕ → (a b c d : Bool) → Option Step
+    pieces rest a b c d =
+        cond a
+          (cond b (literal (tag / 4 + 1) rest out)
+            (cond (leb (tag / 4 - 59) (length rest))
+              (literal (little_endian (take (tag / 4 - 59) rest) + 1) (drop (tag / 4 - 59) rest) out) None))
+        (cond c
+          (cond (leb 1 (length rest))
+            (copy (tag / 4 % 8 + 4) (tag / 32 * 256 + little_endian (take 1 rest)) (drop 1 rest) out) None)
+        (cond d
+          (cond (leb 2 (length rest)) (copy (tag / 4 + 1) (little_endian (take 2 rest)) (drop 2 rest) out) None)
+          (cond (leb 4 (length rest)) (copy (tag / 4 + 1) (little_endian (take 4 rest)) (drop 4 rest) out) None)))
+    go : (a b c d : Bool) → pieces rest a b c d ≡ Some next
+        → pieces (rest ++ more) a b c d ≡ Some (next.0 ++ more, next.1)
+    go true true c d is = literal-more (tag / 4 + 1) rest more out next is
+    go true false c d is =
+        number-more (tag / 4 - 59) rest more (λ n after. literal (n + 1) after out) next
+          (λ n after. literal-more (n + 1) after more out next) is
+    go false b true d is =
+        number-more 1 rest more (λ n after. copy (tag / 4 % 8 + 4) (tag / 32 * 256 + n) after out) next
+          (λ n after. copy-more (tag / 4 % 8 + 4) (tag / 32 * 256 + n) after more out next) is
+    go false b false true is =
+        number-more 2 rest more (λ n after. copy (tag / 4 + 1) n after out) next
+          (λ n after. copy-more (tag / 4 + 1) n after more out next) is
+    go false b false false is =
+        number-more 4 rest more (λ n after. copy (tag / 4 + 1) n after out) next
+          (λ n after. copy-more (tag / 4 + 1) n after more out next) is
+
+-- ---- One code after another
+
+pub run-append : (fuel : ℕ) (first more out mid : List ℕ)
+    → length first ≤ fuel → run first out ≡ Some mid → run (first ++ more) out ≡ run more mid
+run-append fuel [] more out mid _ is =
+    let same : out ≡ mid = cc only (run-nil out, is) in ap (run more) same
+run-append zero (tag ∷ rest) more out mid few _ = absurd (omega few)
+run-append (suc fuel) (tag ∷ rest) more out mid few is =
+    go (λ b o small. run-append fuel b more o mid small) (element tag rest out) refl
+  where
+    go : ((b o : List ℕ) → length b ≤ fuel → run b o ≡ Some mid → run (b ++ more) o ≡ run more mid)
+        → (it : Option Step) → element tag rest out ≡ it
+        → run (tag ∷ (rest ++ more)) out ≡ run more mid
+    go again None wrong = absurd (cc only (run-fails tag rest out wrong, is))
+    go again (Some next) right =
+        let less : length next.0 ≤ fuel = omega ((shrinks tag rest out next right).0, few) in
+        run-step tag (rest ++ more) out (next.0 ++ more, next.1) (element-more tag rest more out next right)
+        ∙ again next.0 next.1 less (sym (run-step tag rest out next right) ∙ is)
+
+pub both : (first second out mid all : List ℕ)
+    → run first out ≡ Some mid → run second mid ≡ Some all → run (first ++ second) out ≡ Some all
+both first second out mid all one two = run-append (length first) first second out mid omega one ∙ two
+
+pub encodes-nil : Encodes [] []
+encodes-nil out = run-nil out ∙ ap Some (sym (append-nil out))
+
+pub encodes-append : (a b x y : List ℕ) → Encodes a x → Encodes b y → Encodes (a ++ b) (x ++ y)
+encodes-append a b x y one two out =
+    both a b out (out ++ x) (out ++ (x ++ y)) (one out) (two (out ++ x) ∙ ap Some (append_assoc out x y))
+
+-- ---- Copies
+
+pub copied-add : (m n offset : ℕ) (out : List ℕ) → copied (m + n) offset out ≡ copied m offset (copied n offset out)
+unfolding copied
+copied-add zero n offset out =
+    let same : 0 + n ≡ n = omega in ap (λ k. copied k offset out) same
+copied-add (suc m) n offset out =
+    let next : suc m + n ≡ suc (m + n) = omega in
+    ap (λ k. copied k offset out) next ∙ ap (λ l. l ++ [ get_or l (length l - offset) 0 ]) (copied-add m n offset out)
+
+pub copies-nil : (offset : ℕ) → Copies [] offset 0
+unfolding copied
+copies-nil offset out _ = run-nil out
+
+pub copies-append : (a b : List ℕ) (offset m n : ℕ) → Copies a offset m → Copies b offset n → Copies (a ++ b) offset (m + n)
+copies-append a b offset m n one two out back =
+    let whole : copied (m + n) offset out ≡ copied n offset (copied m offset out) =
+      ap (λ k. copied k offset out) omega ∙ copied-add n m offset out in
+    both a b out (copied m offset out) (copied (m + n) offset out) (one out back)
+      (two (copied m offset out) (omega (length-copied m offset out, back)) ∙ ap Some (sym whole))
+
+-- A copy of bytes that are the same as those further back gives the next bytes.
+copied_match : (m s candidate : ℕ) (src out : List ℕ)
+    → candidate < s → s + m ≤ length src
+    → ((k : ℕ) → k < m → get_or src (s + k) 0 ≡ get_or src (candidate + k) 0)
+    → copied m (s - candidate) (out ++ take s src) ≡ out ++ take (s + m) src
+unfolding copied
+copied_match zero s candidate src out before fits same = ap (λ n. out ++ take n src) omega
+copied_match (suc m) s candidate src out before fits same =
+    let so_far = copied_match m s candidate src out before omega (λ k small. same k omega) in
+    let size : length (take (s + m) src) ≡ s + m = length-take_of_le (s + m) src (omega fits) in
+    let place : length (out ++ take (s + m) src) - (s - candidate) ≡ length out + (candidate + m) =
+      omega (length-append out (take (s + m) src), size, before) in
+    let value : get_or (out ++ take (s + m) src) (length (out ++ take (s + m) src) - (s - candidate)) 0
+        ≡ get_or src (s + m) 0 =
+      ap (λ n. get_or (out ++ take (s + m) src) n 0) place
+      ∙ at_right out (take (s + m) src) (candidate + m)
+      ∙ get_or_front src (s + m) (candidate + m) (omega before)
+      ∙ sym (same m omega) in
+    let next : take (s + m) src ++ [ get_or src (s + m) 0 ] ≡ take (s + suc m) src =
+      sym (take_next src (s + m) (get_elem?-eq-get_or src 0 {n = s + m} (omega fits)))
+      ∙ ap (λ n. take n src) omega in
+    rw so_far (rw value (append_assoc out (take (s + m) src) [ get_or src (s + m) 0 ] ∙ ap (λ l. out ++ l) next))
+  where
+    get_or_front : (list : List ℕ) (n i : ℕ) → i < n → get_or (take n list) i 0 ≡ get_or list i 0
+    get_or_front list n i small = grind (elements)
+    at_right : (front back : List ℕ) (i : ℕ) → get_or (front ++ back) (length front + i) 0 ≡ get_or back i 0
+    at_right front back i = grind (elements)
+
+pub encodes-copies : (a b src : List ℕ) (s candidate m : ℕ)
+    → candidate < s → s + m ≤ length src
+    → ((k : ℕ) → k < m → get_or src (s + k) 0 ≡ get_or src (candidate + k) 0)
+    → Encodes a (take s src) → Copies b (s - candidate) m
+    → Encodes (a ++ b) (take (s + m) src)
+encodes-copies a b src s candidate m before fits same one two out =
+    let size : length (out ++ take s src) ≡ length out + s =
+      length-append out (take s src) ∙ ap (λ n. length out + n) (length-take_of_le s src (omega fits)) in
+    both a b out (out ++ take s src) (out ++ take (s + m) src) (one out)
+      (two (out ++ take s src) (omega size) ∙ ap Some (copied_match m s candidate src out before fits same))
+
+-- ---- What is written
+
+pub append_one : (list : List ℕ) (at v : ℕ) → at < length list → take (at + 1) (set list at v) ≡ take at list ++ [ v ]
+append_one list at v fits =
+    take_next (set list at v) at (at_set_same list at v fits) ∙ ap (λ l. l ++ [ v ]) (untouched list at v)
+  where
+    untouched : (list : List ℕ) (at v : ℕ) → take at (set list at v) ≡ take at list
+    untouched [] zero v = refl
+    untouched [] (suc at) v = refl
+    untouched (x ∷ list) zero v = refl
+    untouched (x ∷ list) (suc at) v = ap (λ l. x ∷ l) (untouched list at v)
+
+pub append_many : (list piece rest new : List ℕ) (at n : ℕ)
+    → at ≤ length list → n ≤ length piece → new ≡ take at list ++ (piece ++ rest)
+    → take (at + n) new ≡ take at list ++ take n piece
+append_many list piece rest new at n fits few is =
+    let front : length (take at list) ≡ at = length-take_of_le at list fits in
+    let left : at + n - length (take at list) ≡ n = omega front in
+    ap (take (at + n)) is
+    ∙ take-append (at + n) (take at list) (piece ++ rest)
+    ∙ ap (λ l. l ++ take (at + n - length (take at list)) (piece ++ rest))
+        (take_of_length-le (take at list) {i = at + n} (omega front))
+    ∙ ap (λ k. take at list ++ take k (piece ++ rest)) left
+    ∙ ap (λ l. take at list ++ l) (take-append_of_le n piece rest few)
+
+-- A write that leaves the first `d` bytes and puts `code` after them
+abbrev pub Adds : (d end : ℕ) (old new code : List ℕ) → Type 0
+Adds d end old new code = take end new ≡ take d old ++ code
+
+pub adds-code : (d end : ℕ) (old new code : List ℕ) → d ≤ length old → Adds d end old new code
+    → drop d (take end new) ≡ code
+adds-code d end old new code fits is =
+    ap (drop d) is ∙ ap (λ n. drop n (take d old ++ code)) (sym (length-take_of_le d old fits))
+    ∙ drop_left (take d old) code
+
+pub adds-before : (d end : ℕ) (old new code : List ℕ) → d ≤ length old → d ≤ end → Adds d end old new code
+    → take d new ≡ take d old
+adds-before d end old new code fits up is =
+    let least : min d end ≡ d = grind only up in
+    sym (take-take d end new ∙ ap (λ n. take n new) least) ∙ ap (take d) is
+    ∙ ap (λ n. take n (take d old ++ code)) (sym (length-take_of_le d old fits)) ∙ take_left (take d old) code
+
+-- The code from `a` to `c`, from the code to `b` and a write after it
+pub joined : (a b c : ℕ) (now new : List ℕ)
+    → a ≤ b → b ≤ c → b ≤ length now → c ≤ length new → take b new ≡ take b now
+    → drop a (take c new) ≡ drop a (take b now) ++ drop b (take c new)
+joined a b c now new ab bc fits fits' same =
+    let least : min b c ≡ b = grind only bc in
+    let whole : take c new ≡ take b now ++ drop b (take c new) =
+      sym (take_drop b (take c new))
+      ∙ ap (λ l. l ++ drop b (take c new)) (take-take b c new ∙ ap (λ n. take n new) least ∙ same) in
+    ap (drop a) whole ∙ drop-append_of_le a (take b now) (drop b (take c new)) (omega (length-take_of_le b now fits, ab))
+  where
+    take_drop : (n : ℕ) (list : List ℕ) → take n list ++ drop n list ≡ list
+    take_drop zero list = refl
+    take_drop (suc n) [] = refl
+    take_drop (suc n) (x ∷ list) = ap (λ l. x ∷ l) (take_drop n list)
+
+pub still : (a b : ℕ) (old now new : List ℕ)
+    → a ≤ b → take a now ≡ take a old → take b new ≡ take b now → take a new ≡ take a old
+still a b old now new ab one two =
+    let least : min a b ≡ a = grind only ab in
+    sym (take-take a b new ∙ ap (λ n. take n new) least) ∙ ap (take a) two
+    ∙ (take-take a b now ∙ ap (λ n. take n now) least) ∙ one
+
+pub empty_code : (d : ℕ) (list : List ℕ) → drop d (take d list) ≡ []
+empty_code zero list = refl
+empty_code (suc d) [] = refl
+empty_code (suc d) (x ∷ list) = empty_code d list
+
+-- ---- The codes themselves
+
+pub literal_all : (n : ℕ) (content out : List ℕ) → length content ≡ n
+    → literal n content out ≡ Some ([], out ++ content)
+literal_all n content out size =
+    let fits : leb n (length content) ≡ true = grind only size in
+    rw (fits, drop_of_length-le content {i = n} (omega size), take_of_length-le content {i = n} (omega size)) refl
+
+pub literal-1 : (n : ℕ) (content : List ℕ) → n < 60 → length content ≡ n + 1 → Encodes (n * 4 ∷ content) content
+literal-1 n content small size out =
+    let quarter : n * 4 / 4 ≡ n = omega in
+    let none : n * 4 % 4 ≡ 0 = omega in
+    run-step (n * 4) content out ([], out ++ content)
+        (short_literal (n * 4) content out none (omega (small, quarter))
+          ∙ literal_all (n * 4 / 4 + 1) content out (omega (size, quarter)))
+      ∙ run-nil (out ++ content)
+
+long_code : (tag n : ℕ) (number content out : List ℕ)
+    → tag % 4 ≡ 0 → 60 ≤ tag / 4 → length number ≡ tag / 4 - 59
+    → little_endian number ≡ n → length content ≡ n + 1
+    → element tag (number ++ content) out ≡ Some ([], out ++ content)
+long_code tag n number content out kind long width value size =
+    let fits : leb (tag / 4 - 59) (length (number ++ content)) ≡ true =
+      grind only (length-append number content, width) in
+    let first : take (tag / 4 - 59) (number ++ content) ≡ number =
+      ap (λ k. take k (number ++ content)) (sym width) ∙ take_left number content in
+    let after : drop (tag / 4 - 59) (number ++ content) ≡ content =
+      ap (λ k. drop k (number ++ content)) (sym width) ∙ drop_left number content in
+    long_literal tag (number ++ content) out kind long
+    ∙ rw (fits, first, after, value) (literal_all (n + 1) content out size)
+
+pub literal-2 : (n : ℕ) (content : List ℕ) → length content ≡ n + 1 → Encodes (240 ∷ n ∷ content) content
+unfolding little_endian
+literal-2 n content size out =
+    run-step 240 (n ∷ content) out ([], out ++ content) (long_code 240 n [ n ] content out refl omega refl omega size)
+      ∙ run-nil (out ++ content)
+
+pub literal-3 : (n : ℕ) (content : List ℕ) → length content ≡ n + 1
+    → Encodes (244 ∷ n % 256 ∷ n / 256 ∷ content) content
+unfolding little_endian
+literal-3 n content size out =
+    run-step 244 (n % 256 ∷ n / 256 ∷ content) out ([], out ++ content)
+        (long_code 244 n [ n % 256, n / 256 ] content out refl omega refl omega size)
+      ∙ run-nil (out ++ content)
+
+pub copy-1 : (offset len : ℕ) → 1 ≤ offset → offset < 2048 → 4 ≤ len → len ≤ 11
+    → Copies ((offset / 256 * 32 + (len - 4) * 4 + 1) ∷ offset % 256 ∷ []) offset len
+unfolding little_endian
+copy-1 offset len some_offset small some_len short out back =
+    let tag = offset / 256 * 32 + (len - 4) * 4 + 1 in
+    let kind : tag % 4 ≡ 1 = omega in
+    let count : len ≡ tag / 4 % 8 + 4 = omega (some_len, short) in
+    let high : offset / 256 * 256 ≡ tag / 32 * 256 = omega (some_len, short) in
+    let number : offset / 256 * 256 + (offset % 256 + 256 * 0) ≡ offset = omega in
+    run-step tag [ offset % 256 ] out ([], copied len offset out)
+        (any_copy tag 1 len (offset / 256 * 256) [ offset % 256 ] out (inl (kind, refl, count, high))
+          ∙ ap (λ k. copy len k [] out) number ∙ copy_fits len offset [] out some_offset back)
+      ∙ run-nil (copied len offset out)
+
+pub copy-2 : (offset len : ℕ) → 1 ≤ offset → 1 ≤ len
+    → Copies (((len - 1) * 4 + 2) ∷ offset % 256 ∷ offset / 256 ∷ []) offset len
+unfolding little_endian
+copy-2 offset len some_offset some_len out back =
+    let tag = (len - 1) * 4 + 2 in
+    let kind : tag % 4 ≡ 2 = omega in
+    let count : len ≡ tag / 4 + 1 = omega some_len in
+    let number : 0 + (offset % 256 + 256 * (offset / 256 + 256 * 0)) ≡ offset = omega in
+    run-step tag [ offset % 256, offset / 256 ] out ([], copied len offset out)
+        (any_copy tag 2 len 0 [ offset % 256, offset / 256 ] out (inr (inl (kind, refl, count, refl)))
+          ∙ ap (λ k. copy len k [] out) number ∙ copy_fits len offset [] out some_offset back)
+      ∙ run-nil (copied len offset out)

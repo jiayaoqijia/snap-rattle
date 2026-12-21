@@ -1,0 +1,151 @@
+// Copyright 2026 The snap-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Snappy compression, with the interface of the Rust crate `snap`.
+//!
+//! `specs/Lib.antt` has the raw format as a function from compressed bytes to the bytes that they stand for. The
+//! contracts say that decompression computes that function, and that it gives back whatever compression was given.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod bytes;
+mod compress;
+mod crc32;
+mod decompress;
+pub mod frame;
+pub mod raw;
+mod table;
+
+use std::fmt;
+
+/// The largest number of bytes that one block can stand for.
+pub(crate) const MAX_INPUT_SIZE: u64 = 0xFFFF_FFFF;
+
+/// The most bytes of data in one block of the encoder, and in one chunk of the framing format.
+pub(crate) const MAX_BLOCK_SIZE: usize = 65536;
+
+/// Why bytes can't be compressed or decompressed. The kinds and their fields are those of the Rust crate.
+#[derive(Clone, Debug, Drop, PartialEq)]
+pub enum Error {
+    /// The input is larger than the format allows, or than `max_compress_len` has a bound for.
+    TooBig { given: u64, max: u64 },
+    /// The output slice is smaller than what is needed.
+    BufferTooSmall { given: u64, min: u64 },
+    /// There is no input.
+    Empty,
+    /// The stated length isn't a number of at most five bytes.
+    Header,
+    /// The elements don't give as many bytes as stated.
+    HeaderMismatch { expected_len: u64, got_len: u64 },
+    /// A literal is longer than the input that is left, or than the output that is left.
+    Literal { len: u64, src_len: u64, dst_len: u64 },
+    /// The input ends inside a copy's offset.
+    CopyRead { len: u64, src_len: u64 },
+    /// A copy is longer than the output that is left.
+    CopyWrite { len: u64, dst_len: u64 },
+    /// A copy's offset is 0, or reaches back before the start of the output.
+    Offset { offset: u64, dst_pos: u64 },
+    /// A stream doesn't start with the stream identifier.
+    StreamHeader { byte: u8 },
+    /// A stream identifier with other bytes than `sNaPpY`.
+    StreamHeaderMismatch { bytes: Vec<u8> },
+    /// A chunk of a reserved kind that may not be skipped.
+    UnsupportedChunkType { byte: u8 },
+    /// A chunk that is too long or too short for its kind.
+    UnsupportedChunkLength { len: u64, header: bool },
+    /// The data of a chunk doesn't have the checksum that the chunk states.
+    Checksum { expected: u32, got: u32 },
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::TooBig { given, max } => {
+                write!(f, "snappy: input buffer (size = {}) is larger than allowed (size = {})", given, max)
+            }
+            Error::BufferTooSmall { given, min } => {
+                write!(f, "snappy: output buffer (size = {}) is smaller than required (size = {})", given, min)
+            }
+            Error::Empty => write!(f, "snappy: corrupt input (empty)"),
+            Error::Header => write!(f, "snappy: corrupt input (invalid header)"),
+            Error::HeaderMismatch { expected_len, got_len } => write!(
+                f,
+                "snappy: corrupt input (header mismatch; expected {} decompressed bytes but got {})",
+                expected_len, got_len
+            ),
+            Error::Literal { len, src_len, dst_len } => write!(
+                f,
+                "snappy: corrupt input (expected literal read of length {}; remaining src: {}; remaining dst: {})",
+                len, src_len, dst_len
+            ),
+            Error::CopyRead { len, src_len } => {
+                write!(f, "snappy: corrupt input (expected copy read of length {}; remaining src: {})", len, src_len)
+            }
+            Error::CopyWrite { len, dst_len } => {
+                write!(f, "snappy: corrupt input (expected copy write of length {}; remaining dst: {})", len, dst_len)
+            }
+            Error::Offset { offset, dst_pos } => write!(
+                f,
+                "snappy: corrupt input (expected valid offset but got offset {}; dst position: {})",
+                offset, dst_pos
+            ),
+            Error::StreamHeader { byte } => write!(
+                f,
+                "snappy: corrupt input (expected stream header but got unexpected chunk type byte {})",
+                byte
+            ),
+            Error::StreamHeaderMismatch { bytes } => write!(
+                f,
+                "snappy: corrupt input (expected sNaPpY stream header but got {})",
+                escape(bytes.as_slice())
+            ),
+            Error::UnsupportedChunkType { byte } => {
+                write!(f, "snappy: corrupt input (unsupported chunk type: {})", byte)
+            }
+            Error::UnsupportedChunkLength { len, header } => {
+                if *header {
+                    write!(f, "snappy: corrupt input (invalid stream header length: {})", len)
+                } else {
+                    write!(f, "snappy: corrupt input (unsupported chunk length: {})", len)
+                }
+            }
+            Error::Checksum { expected, got } => {
+                write!(f, "snappy: corrupt input (bad checksum; expected: {}, got: {})", expected, got)
+            }
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// The bytes as text, with an escape for each that isn't a printable ASCII character.
+fn escape(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    for &byte in bytes {
+        match byte {
+            b'\t' => out.push_str("\\t"),
+            b'\r' => out.push_str("\\r"),
+            b'\n' => out.push_str("\\n"),
+            b'\'' => out.push_str("\\'"),
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            _ => {
+                if 0x20 <= byte && byte < 0x7f {
+                    out.push(byte as char);
+                } else {
+                    out.push_str("\\x");
+                    out.push(hex_digit(byte / 16));
+                    out.push(hex_digit(byte % 16));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn hex_digit(digit: u8) -> char
+    requires { digit < 16 }
+{
+    if digit < 10 { (b'0' + digit) as char } else { (b'a' + (digit - 10)) as char }
+}

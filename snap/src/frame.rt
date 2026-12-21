@@ -1,0 +1,188 @@
+// Copyright 2026 The snap-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The framing format: a stream of chunks, each with a checksum of its data.
+//!
+//! The Rust crate has readers and writers for it. These functions take and give the whole stream instead, so that a
+//! contract can say what is in it.
+
+use crate::compress::Encoder;
+use crate::crc32::checksum;
+use crate::decompress::{Decoder, decompress_len};
+use crate::{Error, MAX_BLOCK_SIZE};
+
+/// The Rust crate takes no longer chunk than this. It is `max_compress_len(MAX_BLOCK_SIZE)`.
+const MAX_COMPRESS_BLOCK_SIZE: usize = 76490;
+
+/// Why a stream can't be read.
+#[derive(Clone, Debug, Drop, PartialEq)]
+pub enum FrameError {
+    /// What the Rust crate reports as its own error
+    Snap(Error),
+    /// The stream ends inside a chunk. The Rust crate reports `std::io::ErrorKind::UnexpectedEof`.
+    UnexpectedEof,
+}
+
+/// The stream for this data, as `write::FrameEncoder` and `read::FrameEncoder` of the Rust crate make it. It is empty for
+/// no data.
+pub fn compress_vec(input: &[u8]) -> Vec<u8>
+    ensures { specs.unframed result ≡ Some input.now }
+{
+    let mut out: Vec<u8> = Vec::new();
+    if input.is_empty() {
+        return out;
+    }
+    out.extend_from_slice(&[0xff, 6, 0, 0, 0x73, 0x4e, 0x61, 0x50, 0x70, 0x59]);
+    let mut encoder = Encoder::new();
+    let mut buf: Vec<u8> = vec![0; MAX_COMPRESS_BLOCK_SIZE];
+    let mut start = 0;
+    'blocks: while start < input.len() {
+        let (block, _) = input.split_at(start).1.split_at(MAX_BLOCK_SIZE.min(input.len() - start));
+        // The buffer is large enough, so there is no error. If there were one, the data would be stored as it is.
+        let size = match encoder.compress(block, buf.as_mut_slice()) {
+            Ok(n) => n,
+            Err(_) => block.len(),
+        };
+        if size >= block.len() - block.len() / 8 {
+            write_chunk(&mut out, 1, checksum(block), block);
+        } else {
+            write_chunk(&mut out, 0, checksum(block), buf.as_slice().split_at(size).0);
+        }
+        start += block.len();
+    }
+    out
+}
+
+/// Adds a chunk with a checksum.
+fn write_chunk(out: &mut Vec<u8>, kind: u8, sum: u32, data: &[u8])
+    requires { length data.now ≤ 65536 }
+    ensures {
+        (size : List ℕ) × (stated : List ℕ)
+        × (out.new ≡ out.old ++ (kind ∷ (size ++ (stated ++ data.now))))
+        × (length size ≡ 3) × (specs.little_endian size ≡ 4 + length data.now)
+        × (length stated ≡ 4) × (specs.little_endian stated ≡ sum)
+    }
+{
+    let len = data.len() + 4;
+    out.extend_from_slice(&[
+        kind,
+        (len % 256) as u8,
+        (len / 256 % 256) as u8,
+        (len / 65536) as u8,
+        (sum % 256) as u8,
+        (sum / 256 % 256) as u8,
+        (sum / 65536 % 256) as u8,
+        (sum / 16777216) as u8,
+    ]);
+    out.extend_from_slice(data);
+}
+
+/// The data of a stream, as `read::FrameDecoder` of the Rust crate reads it to the end.
+pub fn decompress_vec(bytes: &[u8]) -> Result<Vec<u8>, FrameError>
+    ensures decodes { (out : List ℕ) → result ≡ Ok out → specs.unframed bytes.now ≡ Some out }
+    ensures refuses { (e : types.frame-FrameError) → result ≡ Err e → specs.unframed bytes.now ≡ None }
+{
+    let mut out: Vec<u8> = Vec::new();
+    let mut buf: Vec<u8> = vec![0; MAX_BLOCK_SIZE];
+    let mut at = 0;
+    'chunks: while at < bytes.len() {
+        if bytes.len() - at < 4 {
+            return Err(FrameError::UnexpectedEof);
+        }
+        let kind = bytes[at];
+        if at == 0 && kind != 0xff {
+            return Err(FrameError::Snap(Error::StreamHeader { byte: kind }));
+        }
+        let len = bytes[at + 1] as usize + bytes[at + 2] as usize * 256 + bytes[at + 3] as usize * 65536;
+        if len > MAX_COMPRESS_BLOCK_SIZE {
+            return Err(too_long(len));
+        }
+        let rest = bytes.split_at(at + 4).1;
+        match read_chunk(kind, len, rest, &mut out, buf.as_mut_slice()) {
+            Ok(()) => {}
+            Err(e) => return Err(e),
+        }
+        at += 4 + len;
+    }
+    Ok(out)
+}
+
+fn too_long(len: usize) -> FrameError {
+    FrameError::Snap(Error::UnsupportedChunkLength { len: len as u64, header: false })
+}
+
+/// Adds the data of the chunk of this kind whose body is the first `len` bytes of `rest`.
+fn read_chunk(kind: u8, len: usize, rest: &[u8], out: &mut Vec<u8>, buf: &mut [u8]) -> Result<(), FrameError>
+    requires { (length buf.old ≡ 65536) × (len ≤ 76490) }
+    ensures reads {
+        result ≡ Ok tt →
+            (len ≤ length rest.now)
+            × ((content : List ℕ)
+                × (specs.chunk kind (take len rest.now) ≡ Some content) × (out.new ≡ out.old ++ content))
+    }
+    ensures refuses {
+        (e : types.frame-FrameError) → result ≡ Err e →
+            (length rest.now < len) ⊎ (specs.chunk kind (take len rest.now) ≡ None)
+    }
+{
+    if kind == 0xff && len != 6 {
+        return Err(FrameError::Snap(Error::UnsupportedChunkLength { len: len as u64, header: true }));
+    }
+    if 2 <= kind && kind < 0x80 {
+        return Err(FrameError::Snap(Error::UnsupportedChunkType { byte: kind }));
+    }
+    if kind < 2 && len < 4 {
+        return Err(too_long(len));
+    }
+    if kind < 2 && rest.len() < 4 {
+        return Err(FrameError::UnexpectedEof);
+    }
+    if kind == 1 && len - 4 > MAX_BLOCK_SIZE {
+        return Err(too_long(len - 4));
+    }
+    if rest.len() < len {
+        return Err(FrameError::UnexpectedEof);
+    }
+    let (body, _) = rest.split_at(len);
+    if kind == 0xff {
+        if body[0] == 0x73 && body[1] == 0x4e && body[2] == 0x61 && body[3] == 0x50 && body[4] == 0x70 && body[5] == 0x59
+        {
+            return Ok(());
+        }
+        let mut wrong = Vec::new();
+        wrong.extend_from_slice(body);
+        return Err(FrameError::Snap(Error::StreamHeaderMismatch { bytes: wrong }));
+    }
+    if kind >= 0x80 {
+        return Ok(());
+    }
+    let (sum, stored) = body.split_at(4);
+    let expected = crate::bytes::load32(sum, 0);
+    if kind == 1 {
+        return add_checked(expected, stored, out);
+    }
+    let size = match decompress_len(stored) {
+        Ok(n) => n,
+        Err(e) => return Err(FrameError::Snap(e)),
+    };
+    if size > MAX_BLOCK_SIZE {
+        return Err(too_long(size));
+    }
+    match Decoder::new().decompress(stored, buf) {
+        Ok(n) => add_checked(expected, buf.split_at(n).0, out),
+        Err(e) => Err(FrameError::Snap(e)),
+    }
+}
+
+/// Adds the data if it has this checksum.
+fn add_checked(expected: u32, data: &[u8], out: &mut Vec<u8>) -> Result<(), FrameError>
+    ensures adds { result ≡ Ok tt → (expected ≡ specs.checksum data.now) × (out.new ≡ out.old ++ data.now) }
+    ensures refuses { (e : types.frame-FrameError) → result ≡ Err e → expected ≢ specs.checksum data.now }
+{
+    let got = checksum(data);
+    if expected != got {
+        return Err(FrameError::Snap(Error::Checksum { expected, got }));
+    }
+    out.extend_from_slice(data);
+    Ok(())
+}

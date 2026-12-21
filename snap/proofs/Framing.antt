@@ -1,0 +1,331 @@
+-- Copyright 2026 The snap-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- Streams of chunks.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.snap.specs use
+    checked, checksum, chunk, chunks, decompress, little_endian, magic, max_block, max_chunk, preamble, same_bytes, stream,
+    unframed
+from Rattle.snap.crate.proofs.Pieces use three_bytes
+from native.List use
+    drop-append_of_le, drop-drop, drop_left, drop_of_length-le, length-append, length-drop, length-take, length-take_of_le,
+    take-append_of_le, take_left
+
+-- ---- Chunks one after another
+
+any_fuel : (more fuel : ℕ) (bytes out : List ℕ)
+    → length bytes ≤ fuel → length bytes ≤ more → chunks fuel bytes out ≡ chunks more bytes out
+unfolding chunks
+any_fuel more fuel [] out _ _ = refl
+any_fuel more zero (kind ∷ rest) out few _ = absurd (omega few)
+any_fuel zero (suc fuel) (kind ∷ rest) out _ few = absurd (omega few)
+any_fuel (suc more) (suc fuel) (kind ∷ rest) out few few' =
+    let size = little_endian (take 3 rest) in
+    go (λ b o. any_fuel more fuel b o) (leb 3 (length rest) && (leb size max_chunk && leb size (length (drop 3 rest))))
+      (chunk kind (take size (drop 3 rest)))
+  where
+    left : List ℕ
+    left = drop (little_endian (take 3 rest)) (drop 3 rest)
+    shorter : length left ≤ length rest
+    shorter = grind (lengths)
+    go : ((b o : List ℕ) → length b ≤ fuel → length b ≤ more → chunks fuel b o ≡ chunks more b o)
+        → (test : Bool) (it : Option (List ℕ))
+        → cond test (elim it [ None ↦ None | Some content ↦ chunks fuel left (out ++ content) ]) None
+        ≡ cond test (elim it [ None ↦ None | Some content ↦ chunks more left (out ++ content) ]) None
+    go again false it = refl
+    go again true None = refl
+    go again true (Some content) = again left (out ++ content) (omega (shorter, few)) (omega (shorter, few'))
+
+pub stream-nil : (out : List ℕ) → stream [] out ≡ Some out
+unfolding chunks
+stream-nil out = refl
+
+pub stream-step : (kind size : ℕ) (rest out content : List ℕ)
+    → 3 ≤ length rest → size ≡ little_endian (take 3 rest) → size ≤ 76490 → size ≤ length (drop 3 rest)
+    → chunk kind (take size (drop 3 rest)) ≡ Some content
+    → stream (kind ∷ rest) out ≡ stream (drop size (drop 3 rest)) (out ++ content)
+unfolding chunks
+stream-step kind size rest out content enough is small fits gives =
+    let one : leb 3 (length rest) ≡ true = grind only enough in
+    let two : leb size max_chunk ≡ true = grind only small in
+    let three : leb size (length (drop 3 rest)) ≡ true = grind only fits in
+    let shorter : length (drop size (drop 3 rest)) ≤ length rest = grind (lengths) in
+    rw (sym is, one, two, three, gives)
+      (any_fuel (length (drop size (drop 3 rest))) (length rest) (drop size (drop 3 rest)) (out ++ content) shorter omega)
+
+pub stream-fails : (kind size : ℕ) (rest out : List ℕ)
+    → size ≡ little_endian (take 3 rest)
+    → (length rest < 3) ⊎ ((76490 < size) ⊎ ((length (drop 3 rest) < size)
+        ⊎ (chunk kind (take size (drop 3 rest)) ≡ None)))
+    → stream (kind ∷ rest) out ≡ None
+unfolding chunks
+stream-fails kind size rest out is (inl short) =
+    let test : leb 3 (length rest) ≡ false = grind only short in rw test refl
+stream-fails kind size rest out is (inr (inl large)) =
+    let test : leb size max_chunk ≡ false = grind only large in
+    rw (sym is, test) (nothing (leb 3 (length rest)))
+  where
+    nothing : (b : Bool) {it : Option (List ℕ)} → cond (b && false) it None ≡ None
+    nothing true = refl
+    nothing false = refl
+stream-fails kind size rest out is (inr (inr (inl short))) =
+    let test : leb size (length (drop 3 rest)) ≡ false = grind only short in
+    rw (sym is, test) (nothing (leb 3 (length rest)) (leb size max_chunk))
+  where
+    nothing : (a b : Bool) {it : Option (List ℕ)} → cond (a && (b && false)) it None ≡ None
+    nothing true true = refl
+    nothing true false = refl
+    nothing false b = refl
+stream-fails kind size rest out is (inr (inr (inr wrong))) =
+    rw (sym is, wrong) (nothing (leb 3 (length rest) && (leb size max_chunk && leb size (length (drop 3 rest)))))
+  where
+    nothing : (b : Bool) → cond {A = Option (List ℕ)} b None None ≡ None
+    nothing true = refl
+    nothing false = refl
+
+-- ---- One chunk
+
+pub same_bytes-refl : (xs : List ℕ) → same_bytes xs xs ≡ true
+unfolding same_bytes
+same_bytes-refl [] = refl
+same_bytes-refl (x ∷ xs) = let head : eqb x x ≡ true = grind in rw head (same_bytes-refl xs)
+
+pub same_bytes-only : (xs ys : List ℕ) → same_bytes xs ys ≡ true → xs ≡ ys
+unfolding same_bytes
+same_bytes-only [] [] _ = refl
+same_bytes-only [] (y ∷ ys) is = absurd (cc only is)
+same_bytes-only (x ∷ xs) [] is = absurd (cc only is)
+same_bytes-only (x ∷ xs) (y ∷ ys) is =
+    let head : x ≡ y = grind only is in
+    let tail : same_bytes xs ys ≡ true = grind only is in
+    rw head (ap (λ l. y ∷ l) (same_bytes-only xs ys tail))
+
+pub chunk-start : (body : List ℕ) → body ≡ magic → chunk 255 body ≡ Some []
+unfolding chunk
+chunk-start body is = rw (is, same_bytes-refl magic) refl
+
+pub chunk-start-fails : (body : List ℕ) → body ≢ magic → chunk 255 body ≡ None
+unfolding chunk
+chunk-start-fails body not_it = go (same_bytes body magic) refl
+  where
+    go : (test : Bool) → same_bytes body magic ≡ test → cond {A = Option (List ℕ)} test (Some []) None ≡ None
+    go true wrong = absurd (not_it (same_bytes-only body magic wrong))
+    go false _ = refl
+
+pub chunk-reserved : (kind : ℕ) (body : List ℕ) → 2 ≤ kind → kind < 128 → chunk kind body ≡ None
+unfolding chunk
+chunk-reserved kind body low high =
+    let a : eqb kind 255 ≡ false = grind only high in
+    let b : eqb kind 0 ≡ false = grind only low in
+    let c : eqb kind 1 ≡ false = grind only low in
+    let d : ltb kind 128 ≡ true = grind only high in
+    rw (a, b, c, d) refl
+
+pub chunk-skipped : (kind : ℕ) (body : List ℕ) → 128 ≤ kind → kind ≢ 255 → chunk kind body ≡ Some []
+unfolding chunk
+chunk-skipped kind body high other =
+    let a : eqb kind 255 ≡ false = grind only other in
+    let b : eqb kind 0 ≡ false = grind only high in
+    let c : eqb kind 1 ≡ false = grind only high in
+    let d : ltb kind 128 ≡ false = grind only high in
+    rw (a, b, c, d) refl
+
+-- What a chunk with data is
+abbrev pub Content : (kind : ℕ) (body : List ℕ) → Option (List ℕ) → Type 0
+Content kind body content =
+    ((kind ≡ 0) × (content ≡ decompress (drop 4 body))) ⊎ ((kind ≡ 1) × (content ≡ Some (drop 4 body)))
+
+checked_is : (kind : ℕ) (body : List ℕ) (content : Option (List ℕ)) → Content kind body content
+    → chunk kind body ≡ checked body content
+unfolding chunk
+checked_is kind body content (inl (kind_is, is)) = rw (kind_is, is) refl
+checked_is kind body content (inr (kind_is, is)) = rw (kind_is, is) refl
+
+pub chunk-content : (kind : ℕ) (body it : List ℕ) (content : Option (List ℕ)) → Content kind body content
+    → content ≡ Some it → 4 ≤ length body → length it ≤ 65536 → little_endian (take 4 body) ≡ checksum it
+    → chunk kind body ≡ Some it
+chunk-content kind body it content which is long small sum =
+    let one : leb 4 (length body) ≡ true = grind only long in
+    let two : leb (length it) max_block ≡ true = grind only small in
+    let three : eqb (little_endian (take 4 body)) (checksum it) ≡ true = grind only sum in
+    checked_is kind body content which ∙ rw (is, one, two, three) refl
+
+pub chunk-content-fails : (kind : ℕ) (body : List ℕ) (content : Option (List ℕ)) → Content kind body content
+    → ((it : List ℕ) → content ≡ Some it
+        → (length body < 4) ⊎ ((65536 < length it) ⊎ (little_endian (take 4 body) ≢ checksum it)))
+    → chunk kind body ≡ None
+chunk-content-fails kind body content which never = checked_is kind body content which ∙ go content refl
+  where
+    go : (c : Option (List ℕ)) → content ≡ c → checked body c ≡ None
+    go None _ = refl
+    go (Some it) is =
+        elim (never it is) [
+          inl short ↦ let test : leb 4 (length body) ≡ false = grind only short in rw test refl
+        | inr (inl large) ↦
+            let test : leb (length it) max_block ≡ false = grind only large in
+            rw test (nothing (leb 4 (length body)))
+        | inr (inr other) ↦
+            let test : eqb (little_endian (take 4 body)) (checksum it) ≡ false = grind only other in
+            rw test (nothing' (leb 4 (length body)) (leb (length it) max_block))
+        ]
+      where
+        nothing : (a : Bool) {b : Option (List ℕ)} → cond (a && false) b None ≡ None
+        nothing true = refl
+        nothing false = refl
+        nothing' : (a b : Bool) {c : Option (List ℕ)} → cond (a && (b && false)) c None ≡ None
+        nothing' true true = refl
+        nothing' true false = refl
+        nothing' false b = refl
+
+pub six_bytes : (body : List ℕ) (a b c d e f : ℕ) → length body ≡ 6
+    → get_elem? body 0 ≡ Some a → get_elem? body 1 ≡ Some b → get_elem? body 2 ≡ Some c
+    → get_elem? body 3 ≡ Some d → get_elem? body 4 ≡ Some e → get_elem? body 5 ≡ Some f
+    → body ≡ a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ []
+six_bytes (x0 ∷ x1 ∷ x2 ∷ x3 ∷ x4 ∷ x5 ∷ []) a b c d e f _ p q r s t u = grind_qf (p, q, r, s, t, u)
+six_bytes [] _ _ _ _ _ _ size _ _ _ _ _ _ = absurd (omega size)
+six_bytes (_ ∷ []) _ _ _ _ _ _ size _ _ _ _ _ _ = absurd (omega size)
+six_bytes (_ ∷ _ ∷ []) _ _ _ _ _ _ size _ _ _ _ _ _ = absurd (omega size)
+six_bytes (_ ∷ _ ∷ _ ∷ []) _ _ _ _ _ _ size _ _ _ _ _ _ = absurd (omega size)
+six_bytes (_ ∷ _ ∷ _ ∷ _ ∷ []) _ _ _ _ _ _ size _ _ _ _ _ _ = absurd (omega size)
+six_bytes (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ []) _ _ _ _ _ _ size _ _ _ _ _ _ = absurd (omega size)
+six_bytes (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) _ _ _ _ _ _ size _ _ _ _ _ _ = absurd (omega size)
+
+-- ---- Writing a stream
+
+pub chunk_written : (kind : ℕ) (size stated content data_ : List ℕ) (more done : List ℕ)
+    → length size ≡ 3 → little_endian size ≡ 4 + length data_ → length data_ ≤ 65536 → length stated ≡ 4
+    → chunk kind (stated ++ data_) ≡ Some content
+    → stream ((kind ∷ (size ++ (stated ++ data_))) ++ more) done ≡ stream more (done ++ content)
+chunk_written kind size stated content data_ more done three is small four gives =
+    let body = stated ++ data_ in
+    let body_size : length body ≡ 4 + length data_ = length-append stated data_ ∙ omega four in
+    let rest_is : (size ++ body) ++ more ≡ size ++ (body ++ more) = append_assoc size body more in
+    let front : take 3 (size ++ (body ++ more)) ≡ size =
+      ap (λ n. take n (size ++ (body ++ more))) (sym three) ∙ take_left size (body ++ more) in
+    let back : drop 3 (size ++ (body ++ more)) ≡ body ++ more =
+      ap (λ n. drop n (size ++ (body ++ more))) (sym three) ∙ drop_left size (body ++ more) in
+    let whole : length (body ++ more) ≡ 4 + length data_ + length more =
+      length-append body more ∙ ap (λ n. n + length more) body_size in
+    let its_body : take (4 + length data_) (body ++ more) ≡ body =
+      ap (λ n. take n (body ++ more)) (sym body_size) ∙ take_left body more in
+    let after : drop (4 + length data_) (body ++ more) ≡ more =
+      ap (λ n. drop n (body ++ more)) (sym body_size) ∙ drop_left body more in
+    ap (λ l. stream (kind ∷ l) done) rest_is
+    ∙ stream-step kind (4 + length data_) (size ++ (body ++ more)) done content
+        (omega (length-append size (body ++ more), three)) (sym is ∙ ap little_endian (sym front)) (omega small)
+        (rw back (omega whole))
+        (ap (λ l. chunk kind (take (4 + length data_) l)) back ∙ ap (chunk kind) its_body ∙ gives)
+    ∙ ap (λ l. stream (drop (4 + length data_) l) (done ++ content)) back
+    ∙ ap (λ l. stream l (done ++ content)) after
+
+pub start_written : (more : List ℕ)
+    → stream ((255 ∷ 6 ∷ 0 ∷ 0 ∷ 115 ∷ 78 ∷ 97 ∷ 80 ∷ 112 ∷ 89 ∷ []) ++ more) [] ≡ stream more []
+unfolding little_endian
+start_written more =
+    stream-step 255 6 (6 ∷ 0 ∷ 0 ∷ 115 ∷ 78 ∷ 97 ∷ 80 ∷ 112 ∷ 89 ∷ more) [] [] (grind) omega omega (grind)
+      (chunk-start magic refl)
+
+pub started : (out : List ℕ) (input : List ℕ)
+    → ((more : List ℕ) → stream (out ++ more) [] ≡ stream more input)
+    → (tail : List ℕ) → out ≡ 255 ∷ tail → unframed out ≡ Some input
+unfolding unframed
+started out input gives tail is =
+    ap unframed is ∙ ap (λ l. stream l []) (sym is ∙ sym (append-nil out)) ∙ gives [] ∙ stream-nil input
+
+-- ---- Reading a stream
+
+pub unframed-nil : unframed [] ≡ Some []
+unfolding unframed
+unframed-nil = refl
+
+abbrev pub Started : (at : ℕ) (bytes out : List ℕ) → Type 0
+Started at bytes out = ((at ≡ 0) × (out ≡ [])) ⊎ (unframed bytes ≡ stream bytes [])
+
+pub with_start : (at kind : ℕ) (bytes out : List ℕ) → Started at bytes out
+    → get_elem? bytes at ≡ Some kind → (¬ (at ≡ 0)) ⊎ (kind ≡ 255)
+    → unframed bytes ≡ stream bytes []
+unfolding unframed
+with_start at kind bytes out (inr is) _ _ = is
+with_start at kind bytes out (inl (zero_is, _)) here (inl other) = absurd (other zero_is)
+with_start at kind [] out (inl (zero_is, _)) here (inr is) = absurd (cc only here)
+with_start at kind (b ∷ rest) out (inl (zero_is, _)) here (inr is) =
+    let first : b ≡ 255 = grind_qf only (ap (get_elem? (b ∷ rest)) (sym zero_is), here, is) in rw first refl
+
+pub wrong_start : (at kind : ℕ) (bytes : List ℕ) → at ≡ 0 → get_elem? bytes at ≡ Some kind → ¬ (kind ≡ 255)
+    → unframed bytes ≡ None
+unfolding unframed
+wrong_start at kind [] zero_is here other = absurd (cc only here)
+wrong_start at kind (b ∷ rest) zero_is here other =
+    let first : b ≡ kind = grind_qf only (ap (get_elem? (b ∷ rest)) (sym zero_is), here) in
+    let test : eqb b 255 ≡ false = grind only (first, other) in
+    rw test refl
+
+-- If the chunks from here on give nothing, neither does the stream.
+pub nothing_left : (at : ℕ) (bytes out : List ℕ) → Started at bytes out → at < length bytes
+    → stream bytes [] ≡ stream (drop at bytes) out → stream (drop at bytes) out ≡ None → unframed bytes ≡ None
+unfolding unframed
+nothing_left at bytes out (inr is) _ so_far none = is ∙ so_far ∙ none
+nothing_left at [] out (inl _) inside _ _ = absurd (omega inside)
+nothing_left at (b ∷ rest) out (inl _) _ so_far none = go (eqb b 255)
+  where
+    go : (test : Bool) → cond test (stream (b ∷ rest) []) None ≡ None
+    go true = so_far ∙ none
+    go false = refl
+
+pub three_more : (at a b c : ℕ) (bytes : List ℕ)
+    → get_elem? bytes (at + 1) ≡ Some a → get_elem? bytes (at + 2) ≡ Some b → get_elem? bytes (at + 3) ≡ Some c
+    → a + b * 256 + c * 65536 ≡ little_endian (take 3 (drop (at + 1) bytes))
+three_more at a b c bytes is is' is'' =
+    let two : at + 2 ≡ at + 1 + 1 = omega in
+    let three : at + 3 ≡ at + 1 + 2 = omega in
+    three_bytes bytes (at + 1) a b c is (ap (get_elem? bytes) (sym two) ∙ is') (ap (get_elem? bytes) (sym three) ∙ is'')
+
+pub short_chunk : (at kind : ℕ) (bytes out : List ℕ) → get_elem? bytes at ≡ Some kind → length bytes - at < 4
+    → stream (drop at bytes) out ≡ None
+short_chunk at kind bytes out here short =
+    ap (λ l. stream l out) (drop_next bytes at here)
+    ∙ stream-fails kind _ (drop (at + 1) bytes) out refl (inl (omega (length-drop (at + 1) bytes, short)))
+
+pub next_chunk : (at kind len : ℕ) (bytes out content : List ℕ)
+    → get_elem? bytes at ≡ Some kind → 4 ≤ length bytes - at
+    → len ≡ little_endian (take 3 (drop (at + 1) bytes)) → len ≤ 76490 → len ≤ length (drop (at + 4) bytes)
+    → chunk kind (take len (drop (at + 4) bytes)) ≡ Some content
+    → stream (drop at bytes) out ≡ stream (drop (at + (4 + len)) bytes) (out ++ content)
+next_chunk at kind len bytes out content here enough len_is small fits gives =
+    let body : drop 3 (drop (at + 1) bytes) ≡ drop (at + 4) bytes =
+      drop-drop 3 (at + 1) bytes ∙ ap (λ n. drop n bytes) omega in
+    let after : drop len (drop 3 (drop (at + 1) bytes)) ≡ drop (at + (4 + len)) bytes =
+      ap (drop len) body ∙ drop-drop len (at + 4) bytes ∙ ap (λ n. drop n bytes) omega in
+    ap (λ l. stream l out) (drop_next bytes at here)
+    ∙ stream-step kind len (drop (at + 1) bytes) out content (omega (length-drop (at + 1) bytes, enough)) len_is small
+        (rw body fits) (ap (λ l. chunk kind (take len l)) body ∙ gives)
+    ∙ ap (λ l. stream l (out ++ content)) after
+
+pub bad_chunk : (at kind len : ℕ) (bytes out : List ℕ)
+    → get_elem? bytes at ≡ Some kind
+    → len ≡ little_endian (take 3 (drop (at + 1) bytes))
+    → (76490 < len) ⊎ ((length (drop (at + 4) bytes) < len) ⊎ (chunk kind (take len (drop (at + 4) bytes)) ≡ None))
+    → stream (drop at bytes) out ≡ None
+bad_chunk at kind len bytes out here len_is why =
+    let body : drop 3 (drop (at + 1) bytes) ≡ drop (at + 4) bytes =
+      drop-drop 3 (at + 1) bytes ∙ ap (λ n. drop n bytes) omega in
+    ap (λ l. stream l out) (drop_next bytes at here)
+    ∙ stream-fails kind len (drop (at + 1) bytes) out len_is
+        (elim why [
+          inl large ↦ inr (inl large)
+        | inr (inl short) ↦ inr (inr (inl (rw body short)))
+        | inr (inr none) ↦ inr (inr (inr (ap (λ l. chunk kind (take len l)) body ∙ none)))
+        ])

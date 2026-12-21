@@ -1,0 +1,331 @@
+// Copyright 2026 The snap-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Compression to the raw format. It takes the same steps as the Rust crate, so that the bytes are the same.
+//!
+//! A table has, for a hash of four bytes, the last place in the block where bytes with that hash were seen. Such a
+//! place is only a guess. Whether the bytes are the same is looked up, so the proof needs to know nothing of the table.
+
+use crate::bytes::{load32, load64, put, put16};
+use crate::{Error, MAX_BLOCK_SIZE, MAX_INPUT_SIZE};
+
+ghost { from native.List use get_or };
+
+/// The most entries that the table has.
+const MAX_TABLE_SIZE: usize = 16384;
+
+/// This many bytes at the end of a block aren't searched for copies.
+const INPUT_MARGIN: usize = 15;
+
+/// A block that is shorter is one literal.
+const MIN_NON_LITERAL_BLOCK_SIZE: usize = 17;
+
+/// The most bytes that `compress` can write for an input of this length. It is 0 if that is more than 2 ^ 32 - 1.
+pub fn max_compress_len(input_len: usize) -> usize
+    ensures { result ≡ specs.max_compress_len input_len }
+{
+    if input_len as u64 > MAX_INPUT_SIZE {
+        return 0;
+    }
+    let max = 32 + input_len as u64 + input_len as u64 / 6;
+    if max > MAX_INPUT_SIZE { 0 } else { max as usize }
+}
+
+/// Compresses to the raw format. One encoder can be used many times, and then allocates its table only once.
+#[derive(Clone, Drop)]
+pub struct Encoder {
+    table: Vec<u16>,
+}
+
+impl Encoder {
+    pub fn new() -> Encoder {
+        Encoder { table: Vec::new() }
+    }
+
+    /// Writes the compressed `input` to the start of `output`, and returns its length.
+    ///
+    /// `output` has to have `max_compress_len(input.len())` bytes, also if fewer are needed in the end.
+    pub fn compress(&mut self, input: &[u8], output: &mut [u8]) -> Result<usize, Error>
+        ensures encodes {
+            (n : ℕ) → result ≡ Ok n →
+                (specs.decompress (take n output.new) ≡ Some input.now)
+                × (n ≤ specs.max_compress_len (length input.now))
+                × (n ≤ length output.old)
+        }
+        ensures refuses {
+            (e : types.Error) → result ≡ Err e →
+                let size = length input.now in
+                let room = length output.old in
+                let bound = specs.max_compress_len size in
+                ((bound ≡ 0) × (let given = size in let max = specs.max_length in e ≡ types.TooBig given max))
+                ⊎ ((room < bound) × (let given = room in let min = bound in e ≡ types.BufferTooSmall given min))
+        }
+    {
+        let min = max_compress_len(input.len());
+        if min == 0 {
+            return Err(Error::TooBig { given: input.len() as u64, max: MAX_INPUT_SIZE });
+        }
+        if output.len() < min {
+            return Err(Error::BufferTooSmall { given: output.len() as u64, min: min as u64 });
+        }
+        let mut d = write_length(output, input.len());
+        let mut start = 0;
+        'blocks: while start < input.len() {
+            let (block, _) = input.split_at(start).1.split_at(MAX_BLOCK_SIZE.min(input.len() - start));
+            if block.len() < MIN_NON_LITERAL_BLOCK_SIZE {
+                d = emit_literal(output, d, block, 0, block.len());
+            } else {
+                let (size, shift) = table_size(block.len());
+                if self.table.len() < size {
+                    self.table = vec![0; MAX_TABLE_SIZE];
+                }
+                let (table, _) = self.table.as_mut_slice().split_at_mut(size);
+                table.fill(0);
+                d = compress_block(block, table, shift, output, d);
+            }
+            start += block.len();
+        }
+        Ok(d)
+    }
+
+    /// The same into a new `Vec`.
+    pub fn compress_vec(&mut self, input: &[u8]) -> Result<Vec<u8>, Error>
+        ensures encodes {
+            (out : List ℕ) → result ≡ Ok out →
+                (specs.decompress out ≡ Some input.now) × (length out ≤ specs.max_compress_len (length input.now))
+        }
+        ensures refuses {
+            (e : types.Error) → result ≡ Err e →
+                (specs.max_compress_len (length input.now) ≡ 0)
+                × (let given = length input.now in let max = specs.max_length in e ≡ types.TooBig given max)
+        }
+    {
+        let mut buf: Vec<u8> = vec![0; max_compress_len(input.len())];
+        match self.compress(input, buf.as_mut_slice()) {
+            Ok(n) => {
+                buf.truncate(n);
+                Ok(buf)
+            }
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// Writes the length of the data to the start of `dst`, and returns how many bytes that took.
+fn write_length(dst: &mut [u8], len: usize) -> usize
+    requires { (5 ≤ length dst.old) × (len < 2 ^ 32) }
+    ensures size { (result ≤ 5) × (1 ≤ result) }
+    ensures code { (rest : List ℕ) → specs.preamble (take result dst.new ++ rest) ≡ Some (len, result) }
+{
+    let mut n = len;
+    let mut i = 0;
+    'digits: while n >= 128 {
+        dst[i] = (n % 128) as u8 + 128;
+        n = n / 128;
+        i += 1;
+    }
+    dst[i] = n as u8;
+    i + 1
+}
+
+/// How many entries of the table a block of this length uses, and by how much to shift a hash so that it is one of them.
+fn table_size(block_len: usize) -> (usize, u32)
+    ensures { (result.0 * 2 ^ result.1 ≡ 2 ^ 32) × (result.1 ≤ 24) × (result.0 ≤ 16384) }
+{
+    let mut shift: u32 = 24;
+    let mut size: usize = 256;
+    'sizes: while size < MAX_TABLE_SIZE && size < block_len {
+        shift -= 1;
+        size *= 2;
+    }
+    (size, shift)
+}
+
+/// The entry for four bytes.
+#[inline(always)]
+fn hash(x: u32, shift: u32) -> usize
+    requires { shift < 32 }
+    ensures { (size : ℕ) → size * 2 ^ shift ≡ 2 ^ 32 → result < size }
+{
+    (x.wrapping_mul(0x1E35_A7BD) >> shift) as usize
+}
+
+/// Compresses one block to `dst[d..]`, and returns where it ends.
+fn compress_block(src: &[u8], table: &mut [u16], shift: u32, dst: &mut [u8], d: usize) -> usize
+    requires block { (17 ≤ length src.now) × (length src.now ≤ 65536) }
+    requires table { (length table.old * 2 ^ shift ≡ 2 ^ 32) × (shift ≤ 24) }
+    requires room { 12 * d + 13 * length src.now + 36 ≤ 12 * length dst.old }
+    ensures size { (d ≤ result) × (12 * result ≤ 12 * d + 13 * length src.now + 36) }
+    ensures before { take d dst.new ≡ take d dst.old }
+    ensures code { specs.Encodes (drop d (take result dst.new)) src.now }
+{
+    let s_limit = src.len() - INPUT_MARGIN;
+    let mut d = d;
+    let mut s = 1;
+    let mut done = 0;
+    let mut next_hash = hash(load32(src, 1), shift);
+    'matches: loop {
+        let (at, first) = match find_match(src, table, shift, s, next_hash) {
+            Some(it) => it,
+            None => break,
+        };
+        d = emit_literal(dst, d, src, done, at);
+        s = at;
+        let mut candidate = first;
+        'copies: loop {
+            let end = extend_match(src, candidate + 4, s + 4);
+            d = emit_copy(dst, d, s - candidate, end - s);
+            s = end;
+            done = end;
+            if s >= s_limit {
+                break 'matches;
+            }
+            let x = load64(src, s - 1);
+            table[hash((x % 0x1_0000_0000) as u32, shift)] = (s - 1) as u16;
+            let entry = hash(((x >> 8) % 0x1_0000_0000) as u32, shift);
+            candidate = table[entry] as usize;
+            table[entry] = s as u16;
+            // The table only has places before this one, so the first test never fails.
+            if candidate >= s || load32(src, candidate) != load32(src, s) {
+                next_hash = hash(((x >> 16) % 0x1_0000_0000) as u32, shift);
+                s += 1;
+                break;
+            }
+        }
+    }
+    if done < src.len() {
+        d = emit_literal(dst, d, src, done, src.len());
+    }
+    d
+}
+
+/// The next place from `s` on whose four bytes were seen before, and where. It skips more and more places as long as it
+/// finds none.
+#[inline(always)]
+fn find_match(src: &[u8], table: &mut [u16], shift: u32, s: usize, next_hash: usize) -> Option<(usize, usize)>
+    requires block { (s + 15 ≤ length src.now) × (length src.now ≤ 65536) }
+    requires table { (length table.old * 2 ^ shift ≡ 2 ^ 32) × (shift ≤ 24) × (next_hash < length table.old) }
+    ensures {
+        (it : ℕ × ℕ) → result ≡ Some it →
+            (s ≤ it.0) × (it.0 + 15 < length src.now) × (it.1 < it.0)
+            × (take 4 (drop it.1 src.now) ≡ take 4 (drop it.0 src.now))
+    }
+{
+    let s_limit = src.len() - INPUT_MARGIN;
+    let mut skip: usize = 32;
+    let mut next_hash = next_hash;
+    let mut s = s;
+    'places: loop {
+        let step = skip / 32;
+        let next = s + step;
+        skip += step;
+        if next > s_limit {
+            return None;
+        }
+        let candidate = table[next_hash] as usize;
+        table[next_hash] = s as u16;
+        next_hash = hash(load32(src, next), shift);
+        // As above, the first test never fails.
+        if candidate < s && load32(src, s) == load32(src, candidate) {
+            return Some((s, candidate));
+        }
+        s = next;
+    }
+}
+
+/// How far the bytes from `s` on are the same as those from `candidate` on. It returns the first place after them.
+#[inline(always)]
+fn extend_match(src: &[u8], candidate: usize, s: usize) -> usize
+    requires { (candidate < s) × (s ≤ length src.now) }
+    ensures {
+        (s ≤ result) × (result ≤ length src.now)
+        × ((k : ℕ) → s + k < result → get_or src.now (s + k) 0 ≡ get_or src.now (candidate + k) 0)
+    }
+{
+    let mut n = 0;
+    'words: while src.len() - s >= n + 8 {
+        let differ = load64(src, s + n) ^ load64(src, candidate + n);
+        if differ != 0 {
+            return s + n + differ.trailing_zeros() as usize / 8;
+        }
+        n += 8;
+    }
+    'bytes: while s + n < src.len() && src[s + n] == src[candidate + n] {
+        n += 1;
+    }
+    s + n
+}
+
+/// Writes `src[start..end]` as a literal to `dst[d..]`, and returns where it ends.
+#[inline(always)]
+fn emit_literal(dst: &mut [u8], d: usize, src: &[u8], start: usize, end: usize) -> usize
+    requires { (start < end) × (end ≤ length src.now) × (end ≤ start + 65536) }
+    requires room { d + specs.literal_size (end - start) ≤ length dst.old }
+    ensures size { result ≡ d + specs.literal_size (end - start) }
+    ensures before { take d dst.new ≡ take d dst.old }
+    ensures code { specs.Encodes (drop d (take result dst.new)) (take (end - start) (drop start src.now)) }
+{
+    let len = end - start;
+    let n = len - 1;
+    let at = if n < 60 {
+        dst[d] = (n * 4) as u8;
+        d + 1
+    } else if n < 256 {
+        dst[d] = 240;
+        dst[d + 1] = n as u8;
+        d + 2
+    } else {
+        dst[d] = 244;
+        dst[d + 1] = (n % 256) as u8;
+        dst[d + 2] = (n / 256) as u8;
+        d + 3
+    };
+    if len <= 16 && src.len() - start >= 16 && dst.len() - at >= 16 {
+        put16(dst, at, src, start);
+    } else {
+        put(dst, at, src, start, len);
+    }
+    at + len
+}
+
+/// Writes one or more copies, `len` bytes in all, and returns where they end.
+#[inline(always)]
+fn emit_copy(dst: &mut [u8], d: usize, offset: usize, len: usize) -> usize
+    requires { (1 ≤ offset) × (offset < 65536) × (4 ≤ len) }
+    requires room { d + len ≤ length dst.old + 1 }
+    ensures size { (d ≤ result) × (result < d + len) }
+    ensures before { take d dst.new ≡ take d dst.old }
+    ensures code { specs.Copies (drop d (take result dst.new)) offset len }
+{
+    let mut d = d;
+    let mut len = len;
+    'long: while len >= 68 {
+        d = emit_copy2(dst, d, offset, 64);
+        len -= 64;
+    }
+    if len > 64 {
+        d = emit_copy2(dst, d, offset, 60);
+        len -= 60;
+    }
+    if len <= 11 && offset < 2048 {
+        dst[d] = (offset / 256 * 32 + (len - 4) * 4 + 1) as u8;
+        dst[d + 1] = (offset % 256) as u8;
+        d + 2
+    } else {
+        emit_copy2(dst, d, offset, len)
+    }
+}
+
+/// Writes one copy with an offset of two bytes.
+#[inline(always)]
+fn emit_copy2(dst: &mut [u8], d: usize, offset: usize, len: usize) -> usize
+    requires { (1 ≤ offset) × (offset < 65536) × (1 ≤ len) × (len ≤ 64) × (d + 3 ≤ length dst.old) }
+    ensures size { result ≡ d + 3 }
+    ensures before { take d dst.new ≡ take d dst.old }
+    ensures code { specs.Copies (drop d (take result dst.new)) offset len }
+{
+    dst[d] = ((len - 1) * 4 + 2) as u8;
+    dst[d + 1] = (offset % 256) as u8;
+    dst[d + 2] = (offset / 256) as u8;
+    d + 3
+}

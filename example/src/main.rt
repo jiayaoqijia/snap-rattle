@@ -1,0 +1,61 @@
+// Copyright 2026 The snap-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Compresses and decompresses, and proves something about a function that does.
+
+#![targets("x86_64-linux")]
+
+use snap::raw::{Decoder, Encoder, decompress_len, max_compress_len};
+use snap::{Error, frame};
+
+ghost { from Rattle.snap.specs use decompress };
+
+/// The data of a compressed message, unless it has more than `limit` bytes. The stated length is looked at first, so
+/// a short message can't make this allocate much memory. The contract says that nothing else is refused.
+#[total]
+pub fn receive(message: &[u8], limit: usize) -> Option<Vec<u8>>
+    ensures accepts {
+        (all : List ℕ) → result ≡ Some all → (decompress message.now ≡ Some all) × (length all ≤ limit)
+    }
+    ensures refuses {
+        result ≡ None → (all : List ℕ) → decompress message.now ≡ Some all → limit < length all
+    }
+{
+    match decompress_len(message) {
+        Ok(stated) => {
+            if stated > limit {
+                return None;
+            }
+        }
+        Err(_) => return None,
+    }
+    match Decoder::new().decompress_vec(message) {
+        Ok(data) => Some(data),
+        Err(_) => None,
+    }
+}
+
+#[unconfined]
+fn main() {
+    let text = b"a rose is a rose is a rose is a rose";
+    let small = Encoder::new().compress_vec(text).unwrap();
+    assert!(small.len() < text.len() && small.len() <= max_compress_len(text.len()));
+    assert!(decompress_len(&small) == Ok(36));
+    assert!(Decoder::new().decompress_vec(&small).unwrap().as_slice() == text);
+
+    // The last byte is missing.
+    let cut = Decoder::new().decompress_vec(&small[..small.len() - 1]);
+    assert!(cut.is_err());
+    assert!(Decoder::new().decompress_vec(b"") == Err(Error::Empty));
+
+    // A stream of chunks, each with a checksum
+    let stream = frame::compress_vec(text);
+    assert!(frame::decompress_vec(&stream).unwrap().as_slice() == text);
+
+    for limit in [100, 10] {
+        match receive(&small, limit) {
+            Some(data) => println!("at most {}: {} bytes from {}", limit, data.len(), small.len()),
+            None => println!("at most {}: refused", limit),
+        }
+    }
+}

@@ -1,0 +1,123 @@
+-- Copyright 2026 The snap-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- Lists that are written in pieces, and numbers from their bytes.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.specs.Numbers.Bits use of_little_endian
+from Rattle.snap.specs use little_endian
+from native.List use
+    drop-append, drop-drop, drop_left, get_or-append, get_or-append_right, get_or-drop, get_or-take, length-append,
+    length-drop, length-take, length-take_of_le, take-add, take-append, take-append_of_le, take-take, take_left
+from native.Bits use bit_and-two-pow-sub-one
+from native.Nat use div-add-mod, mod-eq_of_lt, mod-lt, mul-add-mod_self_left, pow-add
+
+-- `piece` in the place of as many elements of `list`
+pub over : (list : List ℕ) (at : ℕ) (piece : List ℕ) (count : ℕ) (front back : List ℕ)
+    → front ≡ take at list
+    → back ≡ piece ++ drop count (drop at list)
+    → front ++ back ≡ take at list ++ (piece ++ drop (at + count) list)
+over list at piece count front back f b = rw (f, b, drop-drop count at list) refl
+
+pub same_number : (bytes : List ℕ) → of_little_endian bytes ≡ little_endian bytes
+unfolding little_endian
+same_number [] = refl
+same_number (byte ∷ rest) = rw (same_number rest) refl
+
+-- ---- Numbers from bytes
+
+abbrev pub Bytes : List ℕ → Type 0
+Bytes list = (i x : ℕ) → get_elem? list i ≡ Some x → x < 256
+
+pub bytes-drop : (n : ℕ) (list : List ℕ) → Bytes list → Bytes (drop n list)
+bytes-drop n list small i x is =
+    let inside = at_bound (drop n list) i is in
+    let there : get_or (drop n list) i 0 ≡ x = grind only (is, get_elem?-eq-get_or (drop n list) 0 {n = i} inside) in
+    let whole : n + i < length list = omega (inside, length-drop n list) in
+    small (n + i) x (get_elem?-eq-get_or list 0 {n = n + i} whole ∙ ap Some (sym (get_or-drop n list i 0) ∙ there))
+
+pub bytes-tail : (b : ℕ) (rest : List ℕ) → Bytes (b ∷ rest) → Bytes rest
+bytes-tail b rest small i x is = small (suc i) x is
+
+pub bytes-head : (b : ℕ) (rest : List ℕ) → Bytes (b ∷ rest) → b < 256
+bytes-head b rest small = small zero b refl
+
+-- The first bytes are the number's lowest.
+pub lowest : (width : ℕ) (list : List ℕ) → Bytes list → little_endian list % 2 ^ (8 * width) ≡ little_endian (take width list)
+unfolding little_endian
+lowest zero list small = omega
+lowest (suc width) [] small =
+    let some_power : 0 < 2 ^ (8 * suc width) = grind in mod-eq_of_lt {n = 0} {m = 2 ^ (8 * suc width)} some_power
+lowest (suc width) (b ∷ rest) small =
+    let m = 2 ^ (8 * width) in
+    let more : 2 ^ (8 * suc width) ≡ 256 * m = ap (λ k. 2 ^ k) omega ∙ pow-add 2 8 (8 * width) in
+    let some_power : 0 < 2 ^ (8 * width) = grind in
+    let split = div-add-mod (little_endian rest) m in
+    let left = mod-lt (little_endian rest) {m = m} some_power in
+    let first = bytes-head b rest small in
+    let whole : b + 256 * little_endian rest
+        ≡ 256 * m * (little_endian rest / m) + (b + 256 * (little_endian rest % m)) = omega split in
+    rw more
+      (ap (λ n. n % (256 * m)) whole
+        ∙ mul-add-mod_self_left (256 * m) (little_endian rest / m) (b + 256 * (little_endian rest % m))
+        ∙ mod-eq_of_lt {n = b + 256 * (little_endian rest % m)} {m = 256 * m} (omega (left, first))
+        ∙ ap (λ n. b + 256 * n) (lowest width rest (bytes-tail b rest small)))
+
+pub bytes-take : (n : ℕ) (list : List ℕ) → Bytes list → Bytes (take n list)
+bytes-take n list small i x is =
+    let inside = at_bound (take n list) i is in
+    let bound : i < n = grind only (inside, length-take n list) in
+    small i x (sym (at_take list n i bound) ∙ is)
+
+pub masked_number : (width mask : ℕ) (list : List ℕ)
+    → 1 ≤ width → width ≤ 4
+    → mask ≡ 1 * 2 ^ (8 * width) % 2 ^ 64 - 1
+    → Bytes list
+    → bit_and (little_endian (take 4 list)) mask ≡ little_endian (take width list)
+masked_number width mask list some_width most is small =
+    let power : 1 * 2 ^ (8 * width) % 2 ^ 64 ≡ 2 ^ (8 * width) = small_power width some_width most in
+    let mask_is : mask ≡ 2 ^ (8 * width) - 1 = is ∙ ap (λ n. n - 1) power in
+    let least : min width 4 ≡ width = grind only most in
+    rw mask_is
+      (bit_and-two-pow-sub-one (8 * width) (little_endian (take 4 list))
+        ∙ lowest width (take 4 list) (bytes-take 4 list small)
+        ∙ ap little_endian (take-take width 4 list ∙ ap (λ n. take n list) least))
+  where
+    small_power : (width : ℕ) → 1 ≤ width → width ≤ 4 → 1 * 2 ^ (8 * width) % 2 ^ 64 ≡ 2 ^ (8 * width)
+    small_power zero some_width _ = absurd (omega some_width)
+    small_power (suc zero) _ _ = refl
+    small_power (suc (suc zero)) _ _ = refl
+    small_power (suc (suc (suc zero))) _ _ = refl
+    small_power (suc (suc (suc (suc zero)))) _ _ = refl
+    small_power (suc (suc (suc (suc (suc n))))) _ most = absurd (omega most)
+
+-- One to three bytes, one at a time
+pub one_byte : (list : List ℕ) (s a : ℕ) → get_elem? list s ≡ Some a → a ≡ little_endian (take 1 (drop s list))
+unfolding little_endian
+one_byte list s a is = rw (drop_next list s is) omega
+
+pub two_bytes : (list : List ℕ) (s a b : ℕ)
+    → get_elem? list s ≡ Some a → get_elem? list (s + 1) ≡ Some b
+    → a + b * 256 ≡ little_endian (take 2 (drop s list))
+unfolding little_endian
+two_bytes list s a b is is' = rw (drop_next list s is, drop_next list (s + 1) is') omega
+
+pub three_bytes : (list : List ℕ) (s a b c : ℕ)
+    → get_elem? list s ≡ Some a → get_elem? list (s + 1) ≡ Some b → get_elem? list (s + 2) ≡ Some c
+    → a + b * 256 + c * 65536 ≡ little_endian (take 3 (drop s list))
+unfolding little_endian
+three_bytes list s a b c is is' is'' =
+    let next : s + 1 + 1 ≡ s + 2 = omega in
+    rw (drop_next list s is, drop_next list (s + 1) is', next, drop_next list (s + 2) is'') omega

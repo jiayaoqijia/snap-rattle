@@ -1,0 +1,162 @@
+-- Copyright 2026 The snap-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What each loop keeps, and why it ends.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants {𝓁} ⦃this_target : ThisTarget⦄ where
+
+use Rattle.snap.crate.given {𝓁} as asked_for
+from Rattle.snap.specs use Copies, Encodes, Repeats, carried, preamble, register, run, stream, unframed, varint
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub decompress-preamble : asked_for.decompress-preamble-given
+decompress-preamble = record {
+  bytes = λ now.
+    (now.i ≤ 5) × (now.i ≤ length now.input.now) × (now.scale ≡ 128 ^ now.i) × (now.n < now.scale)
+    × (varint 5 now.input.now ≡ carried now.n now.scale now.i (varint (5 - now.i) (drop now.i now.input.now)));
+  bytes-measure = λ now. 5 - now.i;
+}
+
+abbrev pub decompress-elements : asked_for.decompress-elements-given
+decompress-elements = record {
+  elements = λ now.
+    (now.s ≤ length now.src.now) × (now.d ≤ length now.dst.old) × (length now.dst.old ≡ length now.args.dst.old)
+    × (run (drop now.s now.src.now) (take now.d now.dst.old) ≡ run now.src.now []);
+  elements-measure = λ now. length now.src - now.s;
+}
+
+abbrev pub decompress-copy : asked_for.decompress-copy-given
+decompress-copy = record {
+  short = λ now.
+    ((now.i + now.offset ≡ now.step) × (now.step % now.offset ≡ 0))
+    × Repeats now.offset now.d now.i now.args.dst.old now.dst.old;
+  short-measure = λ now. 16 - now.step;
+  long = λ now.
+    ((now.i < now.len → 16 ≤ now.step) × (now.step ≤ now.i + now.offset) × (now.step % now.offset ≡ 0))
+    × Repeats now.offset now.d now.i now.args.dst.old now.dst.old;
+  long-measure = λ now. now.len - now.i;
+  bytes = λ now. (now.i ≤ now.len) × Repeats now.offset now.d now.i now.args.dst.old now.dst.old;
+  bytes-measure = λ now. now.len - now.i;
+}
+
+abbrev pub compress-write_length : asked_for.compress-write_length-given
+compress-write_length = record {
+  digits = λ now.
+    (now.i ≤ 4) × (length now.dst.old ≡ length now.args.dst.old) × (now.n * 128 ^ now.i < 2 ^ 32)
+    × ((rest : List ℕ) (size : ℕ) → varint (5 - now.i) rest ≡ Some (now.n, size)
+        → varint 5 (take now.i now.dst.old ++ rest) ≡ Some (now.len, now.i + size));
+  digits-measure = λ now. now.n;
+}
+
+abbrev pub compress-table_size : asked_for.compress-table_size-given
+compress-table_size = record {
+  sizes = λ now. (18 ≤ now.shift) × (now.shift ≤ 24) × (now.size ≡ 2 ^ (32 - now.shift));
+  sizes-measure = λ now. now.shift;
+}
+
+abbrev pub compress-impl-Encoder-compress : asked_for.compress-impl-Encoder-compress-given
+compress-impl-Encoder-compress = record {
+  blocks = λ now.
+    let input = now.input.now in
+    let output = now.output.old in
+    let first = now.d-initial in
+    (now.start ≤ length input) × (length output ≡ length now.args.output.old)
+    × (first ≤ now.d) × (now.d ≤ length output)
+    × (now.start < length input → 12 * now.d ≤ 60 + 14 * now.start) × (12 * now.d ≤ 96 + 14 * now.start)
+    × ((rest : List ℕ) → preamble (take first output ++ rest) ≡ Some (length input, first))
+    × Encodes (drop first (take now.d output)) (take now.start input);
+  blocks-measure = λ now. length now.input - now.start;
+}
+
+abbrev pub compress-compress_block : asked_for.compress-compress_block-given
+compress-compress_block = record {
+  matches = λ now.
+    let src = now.src.now in
+    let dst = now.dst.old in
+    let first = now.args.d in
+    (now.s + 15 ≤ length src) × (now.done < now.s) × (now.next_hash < length now.table.old)
+    × (length now.table.old ≡ length now.args.table.old) × (length dst ≡ length now.args.dst.old)
+    × (first ≤ now.d) × (12 * now.d ≤ 12 * first + 13 * now.done)
+    × (take first dst ≡ take first now.args.dst.old)
+    × Encodes (drop first (take now.d dst)) (take now.done src);
+  matches-measure = λ now. length now.src - now.s;
+  copies = λ now.
+    let src = now.src.now in
+    let dst = now.dst.old in
+    let first = now.args.d in
+    (now.s + 15 < length src) × (now.candidate < now.s)
+    × (take 4 (drop now.candidate src) ≡ take 4 (drop now.s src))
+    × (length now.table.old ≡ length now.args.table.old) × (length dst ≡ length now.args.dst.old)
+    × (first ≤ now.d) × (12 * now.d ≤ 12 * first + 13 * now.s + 12)
+    × (take first dst ≡ take first now.args.dst.old)
+    × Encodes (drop first (take now.d dst)) (take now.s src)
+    × (now.s-initial ≤ now.s);
+  copies-measure = λ now. length now.src - now.s;
+}
+
+abbrev pub compress-find_match : asked_for.compress-find_match-given
+compress-find_match = record {
+  places = λ now.
+    (now.args.s ≤ now.s) × (now.s + 15 ≤ length now.src.now) × (now.skip ≡ 32 + (now.s - now.args.s))
+    × (now.next_hash < length now.table.old) × (length now.table.old ≡ length now.args.table.old);
+  places-measure = λ now. length now.src - now.s;
+}
+
+abbrev pub compress-extend_match : asked_for.compress-extend_match-given
+compress-extend_match = record {
+  words = λ now.
+    (now.s + now.n ≤ length now.src.now)
+    × ((k : ℕ) → k < now.n → get_or now.src.now (now.s + k) 0 ≡ get_or now.src.now (now.candidate + k) 0);
+  words-measure = λ now. length now.src - now.n;
+  bytes = λ now.
+    (now.s + now.n ≤ length now.src.now)
+    × ((k : ℕ) → k < now.n → get_or now.src.now (now.s + k) 0 ≡ get_or now.src.now (now.candidate + k) 0);
+  bytes-measure = λ now. length now.src - now.n;
+}
+
+abbrev pub compress-emit_copy : asked_for.compress-emit_copy-given
+compress-emit_copy = record {
+  long = λ now.
+    (4 ≤ now.len) × (now.len ≤ now.args.len) × (length now.dst.old ≡ length now.args.dst.old)
+    × (now.args.d ≤ now.d) × (now.d + now.len ≤ now.args.d + now.args.len)
+    × (take now.args.d now.dst.old ≡ take now.args.d now.args.dst.old)
+    × Copies (drop now.args.d (take now.d now.dst.old)) now.offset (now.args.len - now.len);
+  long-measure = λ now. now.len;
+}
+
+abbrev pub crc32-register : asked_for.crc32-register-given
+crc32-register = record {
+  loop-rest = λ now. register now.crc now.rest.now ≡ register now.args.crc now.bytes.now;
+  loop-rest-measure = λ now. length now.rest;
+  loop-byte = λ now. register now.crc now.byte-iterator ≡ register now.args.crc now.bytes.now;
+}
+
+abbrev pub frame-compress_vec : asked_for.frame-compress_vec-given
+frame-compress_vec = record {
+  blocks = λ now.
+    (now.start ≤ length now.input.now) × (length now.buf ≡ 76490)
+    × ((more : List ℕ) → stream (now.out ++ more) [] ≡ stream more (take now.start now.input.now))
+    × ((tail : List ℕ) × (now.out ≡ 255 ∷ tail));
+  blocks-measure = λ now. length now.input - now.start;
+}
+
+abbrev pub frame-decompress_vec : asked_for.frame-decompress_vec-given
+frame-decompress_vec = record {
+  chunks = λ now.
+    (now.at ≤ length now.bytes.now) × (length now.buf ≡ 65536)
+    × (stream now.bytes.now [] ≡ stream (drop now.at now.bytes.now) now.out)
+    × (((now.at ≡ 0) × (now.out ≡ [])) ⊎ (unframed now.bytes.now ≡ stream now.bytes.now []));
+  chunks-measure = λ now. length now.bytes - now.at;
+}

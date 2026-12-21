@@ -1,0 +1,295 @@
+// Copyright 2026 The snap-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Decompression of the raw format.
+
+use crate::bytes::{load32, move16, put, put16};
+use crate::{Error, MAX_INPUT_SIZE};
+
+/// The length that the compressed bytes state for their data. It is 0 for no bytes at all, as in the Rust crate.
+pub fn decompress_len(input: &[u8]) -> Result<usize, Error>
+    ensures empty { input.now ≡ [] → result ≡ Ok 0 }
+    ensures stated {
+        (it : ℕ × ℕ) → specs.preamble input.now ≡ Some it → result ≡ Ok it.0
+    }
+    ensures refused {
+        input.now ≢ [] → specs.preamble input.now ≡ None → (e : types.Error) × (result ≡ Err e)
+    }
+{
+    if input.is_empty() {
+        return Ok(0);
+    }
+    match preamble(input) {
+        Ok((stated, _)) => Ok(stated),
+        Err(e) => Err(e),
+    }
+}
+
+/// Decompresses blocks of the raw format.
+#[derive(Clone, Debug, Drop)]
+pub struct Decoder {
+    _dummy: (),
+}
+
+impl Decoder {
+    pub fn new() -> Decoder {
+        Decoder { _dummy: () }
+    }
+
+    /// Writes the data that `input` stands for to the start of `output`, and returns its length.
+    ///
+    /// It is an error if `input` stands for nothing, or if `output` is shorter than the stated length. Nothing past
+    /// the stated length is written in any case.
+    pub fn decompress(&mut self, input: &[u8], output: &mut [u8]) -> Result<usize, Error>
+        ensures decodes {
+            (n : ℕ) → result ≡ Ok n →
+                (specs.decompress input.now ≡ Some (take n output.new)) × (n ≤ length output.old)
+        }
+        ensures refuses {
+            (e : types.Error) → result ≡ Err e →
+                (specs.decompress input.now ≡ None)
+                ⊎ (let given = length output.old in
+                   let min = specs.stated_length input.now in
+                   (given < min) × (e ≡ types.BufferTooSmall given min))
+        }
+        ensures keeps {
+            (length output.new ≡ length output.old)
+            × (drop (specs.stated_length input.now) output.new ≡ drop (specs.stated_length input.now) output.old)
+        }
+    {
+        if input.is_empty() {
+            return Err(Error::Empty);
+        }
+        let (stated, start) = match preamble(input) {
+            Ok(it) => it,
+            Err(e) => return Err(e),
+        };
+        if stated > output.len() {
+            return Err(Error::BufferTooSmall { given: output.len() as u64, min: stated as u64 });
+        }
+        let (dst, _) = output.split_at_mut(stated);
+        match elements(input.split_at(start).1, dst) {
+            Ok(()) => Ok(stated),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The same into a new `Vec`.
+    pub fn decompress_vec(&mut self, input: &[u8]) -> Result<Vec<u8>, Error>
+        ensures decodes { (out : List ℕ) → result ≡ Ok out → specs.decompress input.now ≡ Some out }
+        ensures refuses { (e : types.Error) → result ≡ Err e → specs.decompress input.now ≡ None }
+    {
+        let stated = match decompress_len(input) {
+            Ok(n) => n,
+            Err(e) => return Err(e),
+        };
+        let mut buf: Vec<u8> = vec![0; stated];
+        match self.decompress(input, buf.as_mut_slice()) {
+            Ok(n) => {
+                buf.truncate(n);
+                Ok(buf)
+            }
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// The stated length and the size of the preamble.
+fn preamble(input: &[u8]) -> Result<(usize, usize), Error>
+    ensures stated { (it : ℕ × ℕ) → result ≡ Ok it → specs.preamble input.now ≡ Some it }
+    ensures refused { (e : types.Error) → result ≡ Err e → specs.preamble input.now ≡ None }
+{
+    let mut n: u64 = 0;
+    let mut scale: u64 = 1;
+    let mut i = 0;
+    'bytes: while i < input.len() && i < 5 {
+        let b = input[i];
+        if b < 128 {
+            let n = n + (b as u64) * scale;
+            if n > MAX_INPUT_SIZE {
+                return Err(Error::TooBig { given: n, max: MAX_INPUT_SIZE });
+            }
+            return Ok((n as usize, i + 1));
+        }
+        n = n + ((b - 128) as u64) * scale;
+        scale = scale * 128;
+        i += 1;
+    }
+    Err(Error::Header)
+}
+
+/// All elements of `src`, which fill `dst` exactly, or it is an error.
+fn elements(src: &[u8], dst: &mut [u8]) -> Result<(), Error>
+    ensures decodes { result ≡ Ok tt → specs.run src.now [] ≡ Some dst.new }
+    ensures refuses {
+        (e : types.Error) → result ≡ Err e →
+            (out : List ℕ) → specs.run src.now [] ≡ Some out → length out ≢ length dst.old
+    }
+    ensures keeps { length dst.new ≡ length dst.old }
+{
+    let mut s = 0;
+    let mut d = 0;
+    'elements: while s < src.len() {
+        let tag = src[s];
+        let (next_s, next_d) = match element(tag, src, s + 1, dst, d) {
+            Ok(it) => it,
+            Err(e) => return Err(e),
+        };
+        s = next_s;
+        d = next_d;
+    }
+    if d != dst.len() {
+        return Err(Error::HeaderMismatch { expected_len: dst.len() as u64, got_len: d as u64 });
+    }
+    Ok(())
+}
+
+/// One element, whose tag came just before `src[s]`. `dst` is filled up to `d`. It gives the new places in both.
+#[inline(always)]
+fn element(tag: u8, src: &[u8], s: usize, dst: &mut [u8], d: usize) -> Result<(usize, usize), Error>
+    requires { (s ≤ length src.now) × (d ≤ length dst.old) }
+    ensures steps {
+        (it : ℕ × ℕ) → result ≡ Ok it →
+            (specs.element tag (drop s src.now) (take d dst.old) ≡ Some (drop it.0 src.now, take it.1 dst.new))
+            × (s ≤ it.0) × (it.0 ≤ length src.now) × (it.1 ≤ length dst.old)
+    }
+    ensures refuses {
+        (e : types.Error) → result ≡ Err e →
+            (next : specs.Step) → specs.element tag (drop s src.now) (take d dst.old) ≡ Some next →
+                length dst.old < length next.1
+    }
+    ensures keeps { length dst.new ≡ length dst.old }
+{
+    let kind = tag & 3;
+    if kind == 0 {
+        let short = (tag >> 2) as usize;
+        if short < 60 {
+            return literal(short + 1, src, s, dst, d);
+        }
+        let width = short - 59;
+        if src.len() - s < width {
+            return Err(Error::Literal {
+                len: width as u64,
+                src_len: (src.len() - s) as u64,
+                dst_len: (dst.len() - d) as u64,
+            });
+        }
+        return literal(number(src, s, width) + 1, src, s + width, dst, d);
+    }
+    let (width, len, high) = if kind == 1 {
+        (1, ((tag >> 2) & 7) as usize + 4, (tag >> 5) as usize * 256)
+    } else if kind == 2 {
+        (2, (tag >> 2) as usize + 1, 0)
+    } else {
+        (4, (tag >> 2) as usize + 1, 0)
+    };
+    prove! {
+        (rest out : List ℕ)
+        → specs.element tag rest out
+        ≡ cond (leb width (length rest))
+            (specs.copy len (high + specs.little_endian (take width rest)) (drop width rest) out) None
+    };
+    if src.len() - s < width {
+        return Err(Error::CopyRead { len: width as u64, src_len: (src.len() - s) as u64 });
+    }
+    match copy(len, high + number(src, s, width), dst, d) {
+        Ok(next_d) => Ok((s + width, next_d)),
+        Err(e) => Err(e),
+    }
+}
+
+/// The number in the `width` bytes from `src[s]`, lowest first.
+#[inline(always)]
+fn number(src: &[u8], s: usize, width: usize) -> usize
+    requires { (s + width ≤ length src.now) × (1 ≤ width) × (width ≤ 4) }
+    ensures value { result ≡ specs.little_endian (take width (drop s src.now)) }
+    ensures small { result < 4294967296 }
+{
+    if src.len() - s >= 4 {
+        let mask = (1usize << (8 * width)) - 1;
+        return load32(src, s) as usize & mask;
+    }
+    let mut n = src[s] as usize;
+    if width >= 2 {
+        n += src[s + 1] as usize * 256;
+    }
+    if width >= 3 {
+        n += src[s + 2] as usize * 65536;
+    }
+    n
+}
+
+/// A literal of `len` bytes from `src[s]`.
+#[inline(always)]
+fn literal(len: usize, src: &[u8], s: usize, dst: &mut [u8], d: usize) -> Result<(usize, usize), Error>
+    requires { (s ≤ length src.now) × (d ≤ length dst.old) × (len ≤ 4294967296) }
+    ensures steps {
+        (it : ℕ × ℕ) → result ≡ Ok it →
+            (specs.literal len (drop s src.now) (take d dst.old) ≡ Some (drop it.0 src.now, take it.1 dst.new))
+            × (s ≤ it.0) × (it.0 ≤ length src.now) × (it.1 ≤ length dst.old)
+    }
+    ensures refuses {
+        (e : types.Error) → result ≡ Err e →
+            (next : specs.Step) → specs.literal len (drop s src.now) (take d dst.old) ≡ Some next →
+                length dst.old < length next.1
+    }
+    ensures keeps { length dst.new ≡ length dst.old }
+{
+    if src.len() - s < len || dst.len() - d < len {
+        return Err(Error::Literal {
+            len: len as u64,
+            src_len: (src.len() - s) as u64,
+            dst_len: (dst.len() - d) as u64,
+        });
+    }
+    if len <= 16 && src.len() - s >= 16 && dst.len() - d >= 16 {
+        // What this writes past the literal is written again by what comes next.
+        put16(dst, d, src, s);
+    } else {
+        put(dst, d, src, s, len);
+    }
+    Ok((s + len, d + len))
+}
+
+/// A copy of `len` bytes from `offset` back in `dst`, which is filled up to `d`. It gives the new `d`.
+#[inline(always)]
+fn copy(len: usize, offset: usize, dst: &mut [u8], d: usize) -> Result<usize, Error>
+    requires { (d ≤ length dst.old) × (len ≤ 64) }
+    ensures steps {
+        (next_d : ℕ) → result ≡ Ok next_d →
+            (1 ≤ offset) × (offset ≤ d) × (next_d ≡ d + len) × (next_d ≤ length dst.old)
+            × (take next_d dst.new ≡ specs.copied len offset (take d dst.old))
+    }
+    ensures refuses {
+        (e : types.Error) → result ≡ Err e → (offset ≡ 0) ⊎ (d < offset) ⊎ (length dst.old < d + len)
+    }
+    ensures keeps { length dst.new ≡ length dst.old }
+{
+    if offset == 0 || d < offset {
+        return Err(Error::Offset { offset: offset as u64, dst_pos: d as u64 });
+    }
+    if dst.len() - d < len {
+        return Err(Error::CopyWrite { len: len as u64, dst_len: (dst.len() - d) as u64 });
+    }
+    let mut i = 0;
+    if dst.len() - d >= len + 16 {
+        // What was written repeats itself after `offset` bytes, and so after `step` bytes. Until that is 16, each step
+        // makes twice as much of it right.
+        let mut step = offset;
+        'short: while i < len && step < 16 {
+            move16(dst, d + i - step, d + i);
+            i += step;
+            step += step;
+        }
+        'long: while i < len {
+            move16(dst, d + i - step, d + i);
+            i += 16;
+        }
+    } else {
+        'bytes: while i < len {
+            dst[d + i] = dst[d + i - offset];
+            i += 1;
+        }
+    }
+    Ok(d + len)
+}

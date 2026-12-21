@@ -1,0 +1,240 @@
+-- Copyright 2026 The snap-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The raw Snappy format, written from google/snappy's format_description.txt: a function from the compressed bytes to
+-- the bytes that they stand for, or to nothing. It knows nothing of how the code works.
+
+pub mod Lemmas
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_xor, cond, drop, eqb, false,
+    leb, length, ltb, refl, take, true, ℕ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌++◌,
+    ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from native.Bits use test_bit
+from native.List use get_or
+
+-- ---- 1. The preamble: the length of the uncompressed data
+
+-- A number in base 128, lowest digit first, in at most `most` bytes. Each byte but the last has 128 added. The result
+-- is the number and how many bytes it took.
+unfoldable pub varint : (most : ℕ) → List ℕ → Option (ℕ × ℕ)
+varint zero _ = None
+varint (suc most) [] = None
+varint (suc most) (byte ∷ rest) =
+    cond (ltb byte 128) (Some (byte, 1))
+      (elim (varint most rest) [ None ↦ None | Some more ↦ Some (byte - 128 + 128 * more.0, suc more.1) ])
+
+-- The largest length that the format allows
+abbrev pub max_length : ℕ
+max_length = 4294967295
+
+-- The stated length and the size of the preamble. The format gives the number 32 bits, which are at most five bytes.
+unfoldable pub preamble : List ℕ → Option (ℕ × ℕ)
+preamble bytes =
+    elim (varint 5 bytes) [ None ↦ None | Some it ↦ cond (leb it.0 max_length) (Some (it.0, it.1)) None ]
+
+-- ---- 2. The elements
+
+-- A number from its bytes, lowest first
+unfoldable pub little_endian : List ℕ → ℕ
+little_endian [] = 0
+little_endian (byte ∷ rest) = byte + 256 * little_endian rest
+
+-- The output after a copy of `count` bytes from `offset` back. Each byte is taken from the output as it is by then,
+-- so a copy may run into what it has written itself.
+unfoldable pub copied : (count offset : ℕ) → List ℕ → List ℕ
+copied zero _ out = out
+copied (suc count) offset out =
+    let so_far = copied count offset out in
+    so_far ++ [ get_or so_far (length so_far - offset) 0 ]
+
+-- What is left of the input, and the output, after one element
+abbrev pub Step : Type 0
+Step = List ℕ × List ℕ
+
+-- A literal: the next `count` bytes of the input go to the output.
+abbrev pub literal : (count : ℕ) (rest out : List ℕ) → Option Step
+literal count rest out = cond (leb count (length rest)) (Some (drop count rest, out ++ take count rest)) None
+
+-- A copy. An offset of 0, or one that reaches back before the start of the output, is an error.
+abbrev pub copy : (count offset : ℕ) (rest out : List ℕ) → Option Step
+copy count offset rest out =
+    cond (leb 1 offset && leb offset (length out)) (Some (rest, copied count offset out)) None
+
+-- The next `width` bytes as a number, given to what follows them
+abbrev pub with_number : (width : ℕ) (rest : List ℕ) → (ℕ → List ℕ → Option Step) → Option Step
+with_number width rest next =
+    cond (leb width (length rest)) (next (little_endian (take width rest)) (drop width rest)) None
+
+-- One element, from its tag byte and what follows it. The lowest two bits of the tag say what it is.
+--   0: a literal. The other six bits are its length less one, or 60 to 63 for a length less one in the next one to
+--      four bytes.
+--   1: a copy of 4 to 11 bytes. Three bits are the length less four, and the highest three go above the next byte to
+--      make the offset.
+--   2: a copy. Six bits are the length less one, and the next two bytes are the offset.
+--   3: the same with an offset of four bytes.
+unfoldable pub element : (tag : ℕ) (rest out : List ℕ) → Option Step
+element tag rest out =
+    cond (eqb (tag % 4) 0)
+      (cond (ltb (tag / 4) 60) (literal (tag / 4 + 1) rest out)
+        (with_number (tag / 4 - 59) rest (λ number after. literal (number + 1) after out)))
+    (cond (eqb (tag % 4) 1)
+      (with_number 1 rest (λ number after. copy (tag / 4 % 8 + 4) (tag / 32 * 256 + number) after out))
+    (cond (eqb (tag % 4) 2)
+      (with_number 2 rest (λ number after. copy (tag / 4 + 1) number after out))
+      (with_number 4 rest (λ number after. copy (tag / 4 + 1) number after out))))
+
+-- All elements, one after another, until the input ends. `fuel` only tells the proof checker that this ends: an
+-- element takes at least its tag from the input, so the input's length is always enough.
+unfoldable pub elements : (fuel : ℕ) (bytes out : List ℕ) → Option (List ℕ)
+elements _ [] out = Some out
+elements zero (_ ∷ _) _ = None
+elements (suc fuel) (tag ∷ rest) out =
+    elim (element tag rest out) [ None ↦ None | Some next ↦ elements fuel next.0 next.1 ]
+
+-- The output of all elements, added to `out`
+abbrev pub run : (bytes out : List ℕ) → Option (List ℕ)
+run bytes out = elements (length bytes) bytes out
+
+-- ---- 3. A whole block
+
+-- The uncompressed data. There is none if the preamble is wrong, an element is wrong or cut short, or the output
+-- hasn't exactly the stated length.
+unfoldable pub decompress : List ℕ → Option (List ℕ)
+decompress bytes =
+    elim (preamble bytes) [
+      None ↦ None
+    | Some stated ↦
+        elim (run (drop stated.1 bytes) []) [
+          None ↦ None
+        | Some out ↦ cond (eqb (length out) stated.0) (Some out) None
+        ]
+    ]
+
+-- The stated length, or 0 without one
+abbrev pub stated_length : List ℕ → ℕ
+stated_length bytes = elim (preamble bytes) [ None ↦ 0 | Some stated ↦ stated.0 ]
+
+-- The crate's bound on the size of compressed data, which is 0 where the bound doesn't fit in 32 bits
+abbrev pub max_compress_len : ℕ → ℕ
+max_compress_len size = cond (leb (32 + size + size / 6) max_length) (32 + size + size / 6) 0
+
+-- ---- 4. The checksum of the framing format
+
+-- CRC-32C, a bit at a time. This is the register after one bit of 0. If a bit of 1 falls out, the polynomial is added.
+unfoldable pub shifted : (crc : ℕ) → ℕ
+shifted crc = bit_xor (crc / 2) (cond (test_bit crc 0) 0x82f63b78 0)
+
+-- The register after this many bits of 0
+unfoldable pub after : (bits crc : ℕ) → ℕ
+after zero crc = crc
+after (suc n) crc = after n (shifted crc)
+
+-- The register after these bytes. Each one is added to its low bits, and then eight bits are shifted out.
+unfoldable pub register : (crc : ℕ) → List ℕ → ℕ
+register crc [] = crc
+register crc (byte ∷ rest) = register (after 8 (bit_xor crc byte)) rest
+
+abbrev pub crc32c : List ℕ → ℕ
+crc32c bytes = bit_xor (register 0xffffffff bytes) 0xffffffff
+
+-- What the format stores: the checksum rotated right by 15 bits, plus a constant
+abbrev pub masked : ℕ → ℕ
+masked crc = (crc / 2 ^ 15 + crc % 2 ^ 15 * 2 ^ 17 + 0xa282ead8) % 2 ^ 32
+
+abbrev pub checksum : List ℕ → ℕ
+checksum bytes = masked (crc32c bytes)
+
+-- ---- 5. The framing format: a stream of chunks
+
+-- At most this many bytes of data stand in one chunk.
+abbrev pub max_block : ℕ
+max_block = 65536
+
+-- The Rust crate takes no longer chunk than this. The format allows longer ones that hold no data.
+abbrev pub max_chunk : ℕ
+max_chunk = 76490
+
+-- "sNaPpY"
+abbrev pub magic : List ℕ
+magic = [ 0x73, 0x4e, 0x61, 0x50, 0x70, 0x59 ]
+
+-- Whether two lists are the same
+unfoldable pub same_bytes : List ℕ → List ℕ → Bool
+same_bytes [] [] = true
+same_bytes [] (_ ∷ _) = false
+same_bytes (_ ∷ _) [] = false
+same_bytes (x ∷ xs) (y ∷ ys) = eqb x y && same_bytes xs ys
+
+-- The data of a chunk, if it isn't too long and has the checksum that the chunk states in its first four bytes
+abbrev pub checked : (body : List ℕ) → Option (List ℕ) → Option (List ℕ)
+checked body content = elim content [
+    None ↦ None
+  | Some it ↦
+      cond (leb 4 (length body) && (leb (length it) max_block && eqb (little_endian (take 4 body)) (checksum it)))
+        (Some it) None
+  ]
+
+-- What a chunk adds to the data
+--   0xff: the stream identifier, whose body is always the same
+--   0x00: compressed data, after its checksum
+--   0x01: the data itself, after its checksum
+--   0x02 to 0x7f: reserved, and an error
+--   0x80 to 0xfe: reserved or padding, and skipped
+unfoldable pub chunk : (kind : ℕ) (body : List ℕ) → Option (List ℕ)
+chunk kind body =
+    cond (eqb kind 0xff) (cond (same_bytes body magic) (Some []) None)
+    (cond (eqb kind 0x00) (checked body (decompress (drop 4 body)))
+    (cond (eqb kind 0x01) (checked body (Some (drop 4 body)))
+    (cond (ltb kind 0x80) None (Some []))))
+
+-- All chunks, whose data is added to `out`. Each has its kind, its length in three bytes, and its body. `fuel` is as
+-- above.
+unfoldable pub chunks : (fuel : ℕ) (bytes out : List ℕ) → Option (List ℕ)
+chunks _ [] out = Some out
+chunks zero (_ ∷ _) _ = None
+chunks (suc fuel) (kind ∷ rest) out =
+    let size = little_endian (take 3 rest) in
+    let after_size = drop 3 rest in
+    cond (leb 3 (length rest) && (leb size max_chunk && leb size (length after_size)))
+      (elim (chunk kind (take size after_size)) [
+        None ↦ None
+      | Some content ↦ chunks fuel (drop size after_size) (out ++ content)
+      ])
+      None
+
+-- The data of all chunks, added to `out`
+abbrev pub stream : (bytes out : List ℕ) → Option (List ℕ)
+stream bytes out = chunks (length bytes) bytes out
+
+-- The data of a stream. It is empty, or it starts with the stream identifier.
+unfoldable pub unframed : List ℕ → Option (List ℕ)
+unframed [] = Some []
+unframed (kind ∷ rest) = cond (eqb kind 0xff) (stream (kind ∷ rest) []) None
+
+-- ---- For functions that aren't public
+
+-- A number in base 128 whose first `count` bytes gave `low`, from what the rest gives. `scale` is 128 ^ count.
+abbrev pub carried : (low scale count : ℕ) → Option (ℕ × ℕ) → Option (ℕ × ℕ)
+carried low scale count rest = elim rest [ None ↦ None | Some more ↦ Some (low + scale * more.0, count + more.1) ]
+
+-- These elements add this data to any output.
+abbrev pub Encodes : (code content : List ℕ) → Type 0
+Encodes code content = (out : List ℕ) → run code out ≡ Some (out ++ content)
+
+-- These elements are a copy.
+abbrev pub Copies : (code : List ℕ) (offset count : ℕ) → Type 0
+Copies code offset count = (out : List ℕ) → offset ≤ length out → run code out ≡ Some (copied count offset out)
+
+-- How much a literal of this many bytes takes
+abbrev pub literal_size : ℕ → ℕ
+literal_size count = count + cond (ltb count 61) 1 (cond (ltb count 257) 2 3)
+
+-- The first `d` bytes are still what they were, and what starts `offset` bytes before `d` repeats itself, up
+-- to place `d + i`.
+abbrev pub Repeats : (offset d i : ℕ) (old new : List ℕ) → Type 0
+Repeats offset d i old new =
+    (length new ≡ length old)
+    × ((k : ℕ) → k < d → get_or new k 0 ≡ get_or old k 0)
+    × ((k : ℕ) → k < offset + i → get_or new (d - offset + k) 0 ≡ get_or old (d - offset + k % offset) 0)

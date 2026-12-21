@@ -1,0 +1,339 @@
+-- Copyright 2026 The snap-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- What the encoder's loops write, step by step.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.core.specs.Numbers.Bits use TrailingZeros
+from Rattle.snap.specs use
+    Copies, Encodes, carried, decompress, literal_size, little_endian, max_compress_len, max_length, preamble, run, varint
+from Rattle.snap.crate.proofs.Codes use
+    Adds, append_many, append_one, copies-append, encodes-append, encodes-copies, joined, literal-1, literal-2, literal-3,
+    still
+from Rattle.snap.crate.proofs.Pieces use Bytes, bytes-drop, bytes-head, bytes-tail, bytes-take, lowest
+from Rattle.snap.crate.proofs.Preamble use accepted, decompresses
+from native.Bits use bit_xor-eq-zero_iff, digit_laws, eq_of_test_bit-eq, test_bit
+from native.List use
+    drop-drop, get_or-drop, get_or-take, length-append, length-drop, length-take, length-take_of_le, take-add, take-take
+from native.Nat use pow-add, pow-le-pow_right, pow-suc
+
+-- ---- Codes one after another in the output
+
+pub encodes_after : (a b c : ℕ) (now new x y : List ℕ)
+    → a ≤ b → b ≤ c → b ≤ length now → c ≤ length new → take b new ≡ take b now
+    → Encodes (drop a (take b now)) x → Encodes (drop b (take c new)) y
+    → Encodes (drop a (take c new)) (x ++ y)
+encodes_after a b c now new x y ab bc fits fits' same one two =
+    subst (λ code. Encodes code (x ++ y)) (sym (joined a b c now new ab bc fits fits' same))
+      (encodes-append (drop a (take b now)) (drop b (take c new)) x y one two)
+
+pub copies_after : (a b c offset m n : ℕ) (now new : List ℕ)
+    → a ≤ b → b ≤ c → b ≤ length now → c ≤ length new → take b new ≡ take b now
+    → Copies (drop a (take b now)) offset m → Copies (drop b (take c new)) offset n
+    → Copies (drop a (take c new)) offset (m + n)
+copies_after a b c offset m n now new ab bc fits fits' same one two =
+    subst (λ code. Copies code offset (m + n)) (sym (joined a b c now new ab bc fits fits' same))
+      (copies-append (drop a (take b now)) (drop b (take c new)) offset m n one two)
+
+pub match_after : (a b c s candidate m : ℕ) (now new src : List ℕ)
+    → a ≤ b → b ≤ c → b ≤ length now → c ≤ length new → take b new ≡ take b now
+    → candidate < s → s + m ≤ length src
+    → ((k : ℕ) → k < m → get_or src (s + k) 0 ≡ get_or src (candidate + k) 0)
+    → Encodes (drop a (take b now)) (take s src) → Copies (drop b (take c new)) (s - candidate) m
+    → Encodes (drop a (take c new)) (take (s + m) src)
+match_after a b c s candidate m now new src ab bc fits fits' same before inside equal one two =
+    subst (λ code. Encodes code (take (s + m) src)) (sym (joined a b c now new ab bc fits fits' same))
+      (encodes-copies (drop a (take b now)) (drop b (take c new)) src s candidate m before inside equal one two)
+
+pub take_piece : (a b : ℕ) (list : List ℕ) → a ≤ b → take a list ++ take (b - a) (drop a list) ≡ take b list
+take_piece a b list up =
+    let sum : a + (b - a) ≡ b = omega up in sym (take-add a (b - a) list) ∙ ap (λ n. take n list) sum
+
+-- ---- Two or three bytes
+
+pub two_written : (list : List ℕ) (d a b : ℕ) → d + 2 ≤ length list
+    → take (d + 2) (set (set list d a) (d + 1) b) ≡ take d list ++ (a ∷ b ∷ [])
+two_written list d a b fits =
+    let size : length (set list d a) ≡ length list = grind (lengths) in
+    let next : d + 2 ≡ d + 1 + 1 = omega in
+    ap (λ n. take n (set (set list d a) (d + 1) b)) next
+    ∙ append_one (set list d a) (d + 1) b (omega (size, fits))
+    ∙ ap (λ l. l ++ [ b ]) (append_one list d a (omega fits))
+    ∙ append_assoc (take d list) [ a ] [ b ]
+
+pub three_written : (list : List ℕ) (d a b c : ℕ) → d + 3 ≤ length list
+    → take (d + 3) (set (set (set list d a) (d + 1) b) (d + 2) c) ≡ take d list ++ (a ∷ b ∷ c ∷ [])
+three_written list d a b c fits =
+    let size : length (set (set list d a) (d + 1) b) ≡ length list = grind (lengths) in
+    let next : d + 3 ≡ d + 2 + 1 = omega in
+    ap (λ n. take n (set (set (set list d a) (d + 1) b) (d + 2) c)) next
+    ∙ append_one (set (set list d a) (d + 1) b) (d + 2) c (omega (size, fits))
+    ∙ ap (λ l. l ++ [ c ]) (two_written list d a b (omega fits))
+    ∙ append_assoc (take d list) (a ∷ b ∷ []) [ c ]
+
+-- ---- A literal
+
+-- What stands before the bytes of a literal
+abbrev pub Header : (n d at : ℕ) (old mid : List ℕ) → Type 0
+Header n d at old mid =
+    ((n < 60) × (at ≡ d + 1) × (mid ≡ set old d (n * 4)))
+    ⊎ ((at ≡ d + 2) × (mid ≡ set (set old d 240) (d + 1) n))
+    ⊎ ((at ≡ d + 3) × (mid ≡ set (set (set old d 244) (d + 1) (n % 256)) (d + 2) (n / 256)))
+
+abbrev pub Literal : (d end : ℕ) (old new content : List ℕ) → Type 0
+Literal d end old new content = (code : List ℕ) × Adds d end old new code × Encodes code content
+
+pub literal_code : (n d at len : ℕ) (old mid new content : List ℕ)
+    → Header n d at old mid → at ≤ length old → len ≡ n + 1 → length content ≡ len
+    → take (at + len) new ≡ take at mid ++ content
+    → Literal d (at + len) old new content
+literal_code n d at len old mid new content (inl (small, is, mid_is)) fits plus size whole =
+    let head : take at mid ≡ take d old ++ [ n * 4 ] =
+      rw (is, mid_is) (append_one old d (n * 4) (omega (fits, is))) in
+    (n * 4 ∷ content, whole ∙ ap (λ l. l ++ content) head ∙ append_assoc (take d old) [ n * 4 ] content,
+      literal-1 n content small (size ∙ plus))
+literal_code n d at len old mid new content (inr (inl (is, mid_is))) fits plus size whole =
+    let head : take at mid ≡ take d old ++ (240 ∷ n ∷ []) =
+      rw (is, mid_is) (two_written old d 240 n (omega (fits, is))) in
+    (240 ∷ n ∷ content, whole ∙ ap (λ l. l ++ content) head ∙ append_assoc (take d old) (240 ∷ n ∷ []) content,
+      literal-2 n content (size ∙ plus))
+literal_code n d at len old mid new content (inr (inr (is, mid_is))) fits plus size whole =
+    let head : take at mid ≡ take d old ++ (244 ∷ n % 256 ∷ n / 256 ∷ []) =
+      rw (is, mid_is) (three_written old d 244 (n % 256) (n / 256) (omega (fits, is))) in
+    (244 ∷ n % 256 ∷ n / 256 ∷ content,
+      whole ∙ ap (λ l. l ++ content) head ∙ append_assoc (take d old) (244 ∷ n % 256 ∷ n / 256 ∷ []) content,
+      literal-3 n content (size ∙ plus))
+
+-- The bytes of a literal, of which more than needed may be written
+pub content_written : (at len count start : ℕ) (mid new src : List ℕ)
+    → len ≤ count → start + count ≤ length src → at ≤ length mid
+    → new ≡ take at mid ++ (take count (drop start src) ++ drop (at + count) mid)
+    → take (at + len) new ≡ take at mid ++ take len (drop start src)
+content_written at len count start mid new src most inside fits is =
+    let piece : length (take count (drop start src)) ≡ count =
+      length-take_of_le count (drop start src) (rw (length-drop start src) (omega inside)) in
+    let least : min len count ≡ len = grind only most in
+    append_many mid (take count (drop start src)) (drop (at + count) mid) new at len fits (omega (piece, most)) is
+    ∙ ap (λ l. take at mid ++ l) (take-take len count (drop start src) ∙ ap (λ n. take n (drop start src)) least)
+
+-- ---- The length at the start
+
+pub digit_room : (i n : ℕ) → i ≤ 4 → n * 128 ^ i < 2 ^ 32 → 128 ≤ n
+    → (i + 1 ≤ 4) × (n / 128 * 128 ^ (i + 1) < 2 ^ 32)
+digit_room zero n _ small large = (omega, omega small)
+digit_room (suc zero) n _ small large = (omega, omega small)
+digit_room (suc (suc zero)) n _ small large = (omega, omega small)
+digit_room (suc (suc (suc zero))) n _ small large = (omega, omega small)
+digit_room (suc (suc (suc (suc zero)))) n _ small large = absurd (omega (small, large))
+digit_room (suc (suc (suc (suc (suc i))))) n few _ _ = absurd (omega few)
+
+pub next_digit : (n i size : ℕ) (rest : List ℕ) → i ≤ 4 → 128 ≤ n
+    → varint (5 - (i + 1)) rest ≡ Some (n / 128, size)
+    → varint (5 - i) ((n % 128 + 128) ∷ rest) ≡ Some (n, suc size)
+unfolding varint
+next_digit n i size rest few large is =
+    let left : 5 - i ≡ suc (5 - (i + 1)) = omega few in
+    let test : ltb (n % 128 + 128) 128 ≡ false = grind in
+    let number : n % 128 + 128 - 128 + 128 * (n / 128) ≡ n = omega in
+    rw (left, test, is) (ap (λ m. Some (m, suc size)) number)
+
+pub last_digit : (n i : ℕ) (rest : List ℕ) → i ≤ 4 → n < 128 → varint (5 - i) (n ∷ rest) ≡ Some (n, 1)
+unfolding varint
+last_digit n i rest few small =
+    let left : 5 - i ≡ suc (4 - i) = omega few in
+    let test : ltb n 128 ≡ true = grind only small in
+    rw (left, test) refl
+
+-- ---- The size of the table
+
+pub table_fits : (size shift : ℕ) → 18 ≤ shift → shift ≤ 24 → size ≡ 2 ^ (32 - shift)
+    → (size * 2 ^ shift ≡ 2 ^ 32) × (size ≤ 16384)
+table_fits size shift low high is =
+    let sum : 32 - shift + shift ≡ 32 = omega high in
+    let most : 2 ^ (32 - shift) ≤ 2 ^ 14 = pow-le-pow_right {n = 2} omega {i = 32 - shift} {j = 14} (omega low) in
+    (ap (λ n. n * 2 ^ shift) is ∙ sym (pow-add 2 (32 - shift) shift) ∙ ap (λ n. 2 ^ n) sum, rw is most)
+
+-- ---- Numbers tell their bytes
+
+pub same_list : (a b : List ℕ) → length a ≡ length b → Bytes a → Bytes b → little_endian a ≡ little_endian b → a ≡ b
+unfolding little_endian
+same_list [] [] _ _ _ _ = refl
+same_list [] (y ∷ ys) size _ _ _ = absurd (omega size)
+same_list (x ∷ xs) [] size _ _ _ = absurd (omega size)
+same_list (x ∷ xs) (y ∷ ys) size small small' is =
+    let one = bytes-head x xs small in
+    let two = bytes-head y ys small' in
+    let head : x ≡ y = omega (one, two, is) in
+    let tail : little_endian xs ≡ little_endian ys = omega (one, two, is) in
+    rw head (ap (λ l. y ∷ l) (same_list xs ys (omega size) (bytes-tail x xs small) (bytes-tail y ys small') tail))
+
+pub same_piece : (n a b : ℕ) (src : List ℕ) → Bytes src → a + n ≤ length src → b + n ≤ length src
+    → little_endian (take n (drop a src)) ≡ little_endian (take n (drop b src))
+    → take n (drop a src) ≡ take n (drop b src)
+same_piece n a b src small fits fits' is =
+    let one : length (take n (drop a src)) ≡ n = length-take_of_le n (drop a src) (rw (length-drop a src) (omega fits)) in
+    let two : length (take n (drop b src)) ≡ n = length-take_of_le n (drop b src) (rw (length-drop b src) (omega fits')) in
+    same_list (take n (drop a src)) (take n (drop b src)) (one ∙ sym two)
+      (bytes-take n (drop a src) (bytes-drop a src small)) (bytes-take n (drop b src) (bytes-drop b src small)) is
+
+abbrev pub SameTo : (n a b : ℕ) (src : List ℕ) → Type 0
+SameTo n a b src = (k : ℕ) → k < n → get_or src (a + k) 0 ≡ get_or src (b + k) 0
+
+pub each_same : (n a b : ℕ) (src : List ℕ) → take n (drop a src) ≡ take n (drop b src) → SameTo n a b src
+each_same n a b src is k small =
+    sym (at_front' (drop a src) small ∙ get_or-drop a src k 0)
+    ∙ ap (λ l. get_or l k 0) is
+    ∙ at_front' (drop b src) small ∙ get_or-drop b src k 0
+  where
+    at_front' : (list : List ℕ) → k < n → get_or (take n list) k 0 ≡ get_or list k 0
+    at_front' list small = grind (elements)
+
+pub more_same : (n m a b : ℕ) (src : List ℕ)
+    → SameTo n a b src → take m (drop (a + n) src) ≡ take m (drop (b + n) src) → SameTo (n + m) a b src
+more_same n m a b src one two k small =
+    let cases : (k < n) ⊎ (n ≤ k) = omega in
+    elim cases [
+      inl low ↦ one k low
+    | inr high ↦
+        let next = each_same m (a + n) (b + n) src two (k - n) (omega (small, high)) in
+        let left : a + n + (k - n) ≡ a + k = omega high in
+        let right : b + n + (k - n) ≡ b + k = omega high in
+        ap (λ i. get_or src i 0) (sym left) ∙ next ∙ ap (λ i. get_or src i 0) right
+    ]
+
+-- The lowest place where two numbers differ, in bytes
+pub first_difference : (x y zeros m : ℕ) → TrailingZeros 64 (bit_xor x y) zeros → 8 * m ≤ zeros
+    → x % 2 ^ (8 * m) ≡ y % 2 ^ (8 * m)
+first_difference x y zeros m is few = eq_of_test_bit-eq _ _ λ i. go i
+  where
+    no_bit : (i : ℕ) → i < zeros → test_bit (bit_xor x y) i ≡ false
+    no_bit i low =
+        let zero_there : test_bit (bit_xor x y % 2 ^ zeros) i ≡ test_bit 0 i = ap (λ n. test_bit n i) is.zeros in
+        let bits = simp digit_laws at zero_there in simp digit_laws (grind_qf (bits, low))
+    go : (i : ℕ) → test_bit (x % 2 ^ (8 * m)) i ≡ test_bit (y % 2 ^ (8 * m)) i
+    go i =
+        let cases : (i < 8 * m) ⊎ (8 * m ≤ i) = omega in
+        elim cases [
+          inl low ↦
+            let none = no_bit i (omega (low, few)) in
+            let bits = simp digit_laws at none in simp digit_laws (grind_qf (bits, low))
+        | inr high ↦ simp digit_laws (grind_qf high)
+        ]
+
+pub same_before : (a b zeros m : ℕ) (src : List ℕ) → Bytes src → a + 8 ≤ length src → b + 8 ≤ length src → m ≤ 8
+    → 8 * m ≤ zeros
+    → TrailingZeros 64 (bit_xor (little_endian (take 8 (drop a src))) (little_endian (take 8 (drop b src)))) zeros
+    → take m (drop a src) ≡ take m (drop b src)
+same_before a b zeros m src small fits fits' few low is =
+    let least : min m 8 ≡ m = grind only few in
+    let front : (c : ℕ) → little_endian (take 8 (drop c src)) % 2 ^ (8 * m) ≡ little_endian (take m (drop c src)) =
+      λ c. lowest m (take 8 (drop c src)) (bytes-take 8 (drop c src) (bytes-drop c src small))
+        ∙ ap little_endian (take-take m 8 (drop c src) ∙ ap (λ n. take n (drop c src)) least) in
+    same_piece m a b src small (omega (fits, few)) (omega (fits', few))
+      (sym (front a)
+        ∙ first_difference (little_endian (take 8 (drop a src))) (little_endian (take 8 (drop b src))) zeros m is low
+        ∙ front b)
+
+-- ---- A block
+
+pub literal_most : (n : ℕ) → (n + 1 ≤ literal_size n) × (12 * literal_size n ≤ 13 * n + 12) × (literal_size n ≤ n + 3)
+literal_most n = grind
+
+-- The first four bytes are the same, and so are those that the search found after them.
+glued : (s candidate end : ℕ) (src : List ℕ)
+    → take 4 (drop candidate src) ≡ take 4 (drop s src)
+    → ((k : ℕ) → s + 4 + k < end → get_or src (s + 4 + k) 0 ≡ get_or src (candidate + 4 + k) 0)
+    → SameTo (end - s) s candidate src
+glued s candidate end src four more k small =
+    let cases : (k < 4) ⊎ (4 ≤ k) = omega in
+    elim cases [
+      inl low ↦ each_same 4 s candidate src (sym four) k low
+    | inr high ↦
+        let left : s + 4 + (k - 4) ≡ s + k = omega high in
+        let right : candidate + 4 + (k - 4) ≡ candidate + k = omega high in
+        ap (λ i. get_or src i 0) (sym left) ∙ more (k - 4) (omega (left, small)) ∙ ap (λ i. get_or src i 0) right
+    ]
+
+-- What stands in the output after `done` bytes of the block. It starts at `first`.
+abbrev pub Done : (first d done : ℕ) (old now src : List ℕ) → Type 0
+Done first d done old now src =
+    (first ≤ d) × (12 * d ≤ 12 * first + 13 * done) × (take first now ≡ take first old)
+    × Encodes (drop first (take d now)) (take done src)
+
+pub copy_done : (first d next s candidate end : ℕ) (old now new src : List ℕ)
+    → 12 * first + 13 * length src + 36 ≤ 12 * length old → length now ≡ length old → length new ≡ length now
+    → first ≤ d → 12 * d ≤ 12 * first + 13 * s + 12 → take first now ≡ take first old
+    → Encodes (drop first (take d now)) (take s src)
+    → candidate < s → take 4 (drop candidate src) ≡ take 4 (drop s src)
+    → s + 4 ≤ end → end ≤ length src
+    → ((k : ℕ) → s + 4 + k < end → get_or src (s + 4 + k) 0 ≡ get_or src (candidate + 4 + k) 0)
+    → d ≤ next → next < d + (end - s) → take d new ≡ take d now
+    → Copies (drop d (take next new)) (s - candidate) (end - s)
+    → Done first next end old new src
+copy_done first d next s candidate end old now new src room size size' up most before code back four longer inside more
+      next_up next_most kept copies =
+    let small : 12 * next ≤ 12 * first + 13 * end = omega (most, next_most, longer) in
+    let sum : s + (end - s) ≡ end = omega longer in
+    (omega (up, next_up), small, still first d old now new up before kept,
+      subst (λ n. Encodes (drop first (take next new)) (take n src)) sum
+        (match_after first d next s candidate (end - s) now new src up next_up (omega (small, inside, room, size, next_up))
+          (omega (small, inside, room, size, size')) kept back (omega (sum, inside)) (glued s candidate end src four more)
+          code copies))
+
+pub literal_done : (first d next done at : ℕ) (old now new src : List ℕ)
+    → 12 * first + 13 * length src + 36 ≤ 12 * length old → length now ≡ length old → length new ≡ length now
+    → Done first d done old now src
+    → done ≤ at → at ≤ length src
+    → next ≡ d + literal_size (at - done) → take d new ≡ take d now
+    → Encodes (drop d (take next new)) (take (at - done) (drop done src))
+    → (first ≤ next) × (12 * next ≤ 12 * first + 13 * at + 36) × (take first new ≡ take first old)
+        × Encodes (drop first (take next new)) (take at src)
+literal_done first d next done at old now new src room size size' so_far up inside next_is kept code =
+    let most = literal_most (at - done) in
+    let small : 12 * next ≤ 12 * first + 13 * at + 36 = omega (next_is, most.1, so_far.1, up) in
+    let next_up : d ≤ next = omega next_is in
+    (omega (so_far.0, next_up), small, still first d old now new so_far.0 so_far.2 kept,
+      subst (Encodes (drop first (take next new))) (take_piece done at src up)
+        (encodes_after first d next now new (take done src) (take (at - done) (drop done src)) so_far.0 next_up
+          (omega (small, inside, room, size, next_up)) (omega (small, inside, room, size, size')) kept so_far.3 code))
+
+-- ---- All blocks
+
+pub bound_is : (n : ℕ) → max_compress_len n ≢ 0 → (max_compress_len n ≡ 32 + n + n / 6) × (32 + n + n / 6 ≤ 4294967295)
+bound_is n some = go (leb (32 + n + n / 6) max_length) refl
+  where
+    go : (test : Bool) → leb (32 + n + n / 6) max_length ≡ test
+        → (max_compress_len n ≡ 32 + n + n / 6) × (32 + n + n / 6 ≤ 4294967295)
+    go true ok = (rw ok refl, grind only ok)
+    go false wrong = absurd (some (rw wrong refl))
+
+pub whole_block : (first d size : ℕ) (output input : List ℕ)
+    → first ≤ d → d ≤ length output → size ≡ length input
+    → ((rest : List ℕ) → preamble (take first output ++ rest) ≡ Some (size, first))
+    → Encodes (drop first (take d output)) input
+    → decompress (take d output) ≡ Some input
+whole_block first d size output input up fits size_is says code =
+    let least : min first d ≡ first = grind only up in
+    let front : take first (take d output) ≡ take first output =
+      take-take first d output ∙ ap (λ n. take n output) least in
+    let whole : take first output ++ drop first (take d output) ≡ take d output =
+      ap (λ l. l ++ drop first (take d output)) (sym front) ∙ take_piece' first (take d output) in
+    decompresses (take d output) input (size, first)
+      (ap preamble (sym whole) ∙ says (drop first (take d output))) (code []) (sym size_is)
+  where
+    take_piece' : (n : ℕ) (list : List ℕ) → take n list ++ drop n list ≡ list
+    take_piece' zero list = refl
+    take_piece' (suc n) [] = refl
+    take_piece' (suc n) (x ∷ list) = ap (λ l. x ∷ l) (take_piece' n list)

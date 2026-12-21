@@ -1,0 +1,40 @@
+-- Copyright 2026 The snap-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.example.crate.needs use
+    receive-returns-clause-accepts-goal, receive-returns-in-Err-clause-refuses-goal,
+    receive-returns-then-stated-limit-clause-refuses-goal
+from Rattle.snap.specs.Lemmas use decompress-sized
+from RattleGenerated.Prelude use Ok, inl, inr, ◌≡◌
+from std.Path use ap, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+pub receive-returns-then-stated-limit-clause-refuses {𝓁} : receive-returns-then-stated-limit-clause-refuses-goal {𝓁}
+receive-returns-then-stated-limit-clause-refuses known _ all is =
+    let sized = decompress-sized known.args.message.now all is in
+    let states = known.decompress_len.ensures.stated sized.0 sized.1 in
+    let same : known.in-Ok.field-0 ≡ sized.0.0 = cc only (states, known.in-Ok.is) in
+    omega (same, sized.2, known.if-stated-limit.is)
+
+pub receive-returns-in-Err-clause-refuses {𝓁} : receive-returns-in-Err-clause-refuses-goal {𝓁}
+receive-returns-in-Err-clause-refuses known _ all is =
+    let sized = decompress-sized known.args.message.now all is in
+    absurd (cc only (known.decompress_len.ensures.stated sized.0 sized.1, known.in-Err.is))
+
+pub receive-returns-clause-accepts {𝓁} : receive-returns-clause-accepts-goal {𝓁}
+receive-returns-clause-accepts known all is =
+    elim known.match-decompress_vec.branch [
+      inl way ↦
+        let same : way.in-Ok-decompress_vec.field-0 ≡ all = cc only (is, way.value-2-is) in
+        let gives = known.decompress_vec.ensures.decodes all (way.in-Ok-decompress_vec.is ∙ ap Ok same) in
+        let sized = decompress-sized known.args.message.now all gives in
+        let states = known.decompress_len.ensures.stated sized.0 sized.1 in
+        let stated : known.in-Ok.field-0 ≡ sized.0.0 = cc only (states, known.in-Ok.is) in
+        (gives, omega (stated, sized.2, known.if-stated-limit.is))
+    | inr way ↦ absurd (cc only (is, way.value-2-is))
+    ]

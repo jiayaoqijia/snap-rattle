@@ -1,0 +1,221 @@
+-- Copyright 2026 The snap-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- Copies that may run into their own output.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.snap.specs use Repeats, copied
+from native.List use
+    ext_get_or, get_or-append, get_or-append_right, get_or-drop, get_or-set-ne, get_or-set_same, get_or-take,
+    length-append, length-drop, length-set, length-take, length-take_of_le
+from native.Nat use add-mod, add-mod_right, add-zero, mod-eq_of_lt, mod-lt, mod-mod, mod_self
+
+pub same_place : (k step offset : ℕ) → step % offset ≡ 0 → (k + step) % offset ≡ k % offset
+same_place k step offset whole =
+    add-mod k step offset ∙ ap (λ r. (k % offset + r) % offset) whole
+    ∙ ap (λ n. n % offset) (add-zero (k % offset)) ∙ mod-mod k offset
+
+pub twice : (step offset : ℕ) → step % offset ≡ 0 → (step + step) % offset ≡ 0
+twice step offset whole = same_place step step offset whole ∙ whole
+
+pub start : (offset d : ℕ) (old : List ℕ) → Repeats offset d 0 old old
+start offset d old =
+    (refl, (λ k small. refl),
+      λ k small. ap (λ r. get_or old (d - offset + r) 0) (sym (mod-eq_of_lt {n = k} {m = offset} (omega small))))
+
+-- What a write of 16 bytes leaves in each place
+written_before : (list piece rest : List ℕ) (at k : ℕ) → at ≤ length list → k < at
+    → get_or (take at list ++ (piece ++ rest)) k 0 ≡ get_or list k 0
+written_before list piece rest at k fits before =
+    get_or-append (take at list) (piece ++ rest) 0 k (rw (length-take_of_le at list fits) before)
+    ∙ get_or-take at list k 0 before
+
+written_there : (list piece rest : List ℕ) (at k : ℕ) → at ≤ length list → k < length piece
+    → get_or (take at list ++ (piece ++ rest)) (at + k) 0 ≡ get_or piece k 0
+written_there list piece rest at k fits inside =
+    let size : length (take at list) ≡ at = length-take_of_le at list fits in
+    get_or-append_right (take at list) (piece ++ rest) 0 (at + k) (omega size)
+    ∙ ap (λ i. get_or (piece ++ rest) i 0) (omega size)
+    ∙ get_or-append piece rest 0 k inside
+
+pub moved : (offset d i step more : ℕ) (old now new : List ℕ)
+    → 1 ≤ offset → offset ≤ d
+    → d + i + 16 ≤ length now
+    → step % offset ≡ 0 → step ≤ i + offset → more ≤ 16 → more ≤ step
+    → Repeats offset d i old now
+    → new ≡ take (d + i) now ++ (take 16 (drop (d + i - step) now) ++ drop (d + i + 16) now)
+    → Repeats offset d (i + more) old new
+moved offset d i step more old now new some_offset back fits whole known_step most most_step rep is =
+    (size ∙ rep.0, (λ k small. before k (omega small) ∙ rep.1 k small), third)
+  where
+    piece : List ℕ
+    piece = take 16 (drop (d + i - step) now)
+    piece_size : length (take 16 (drop (d + i - step) now)) ≡ 16
+    piece_size =
+        length-take_of_le 16 (drop (d + i - step) now) (rw (length-drop (d + i - step) now) (omega (fits, known_step)))
+    size : length new ≡ length now
+    size =
+        ap length is
+        ∙ length-append (take (d + i) now) (take 16 (drop (d + i - step) now) ++ drop (d + i + 16) now)
+        ∙ (let a = length-append (take 16 (drop (d + i - step) now)) (drop (d + i + 16) now) in
+           let b = length-take_of_le (d + i) now (omega fits) in
+           let c = length-drop (d + i + 16) now in
+           omega (a, b, c, piece_size, fits))
+    before : (k : ℕ) → k < d + i → get_or new k 0 ≡ get_or now k 0
+    before k small =
+        ap (λ l. get_or l k 0) is
+        ∙ written_before now (take 16 (drop (d + i - step) now)) (drop (d + i + 16) now) (d + i) k (omega fits) small
+    there : (j : ℕ) → j < 16 → get_or new (d + i + j) 0 ≡ get_or now (d + i - step + j) 0
+    there j small =
+        ap (λ l. get_or l (d + i + j) 0) is
+        ∙ written_there now (take 16 (drop (d + i - step) now)) (drop (d + i + 16) now) (d + i) j (omega fits)
+            (rw piece_size small)
+        ∙ get_or-take 16 (drop (d + i - step) now) j 0 small
+        ∙ get_or-drop (d + i - step) now j 0
+    third : (k : ℕ) → k < offset + (i + more) → get_or new (d - offset + k) 0 ≡ get_or old (d - offset + k % offset) 0
+    third k small =
+        let cases : (k < offset + i) ⊎ (offset + i ≤ k) = omega in
+        elim cases [
+          inl early ↦ before (d - offset + k) (omega (early, back)) ∙ rep.2 k early
+        | inr late ↦
+            let place : d - offset + k ≡ d + i + (k - offset - i) = omega (late, back) in
+            let source : d + i - step + (k - offset - i) ≡ d - offset + (k - step) =
+              omega (late, back, known_step) in
+            let again : k - step + step ≡ k = omega (late, known_step) in
+            ap (λ p. get_or new p 0) place
+            ∙ there (k - offset - i) (omega (late, small, most))
+            ∙ ap (λ p. get_or now p 0) source
+            ∙ rep.2 (k - step) (omega (late, small, most_step, known_step))
+            ∙ ap (λ r. get_or old (d - offset + r) 0)
+                (sym (same_place (k - step) step offset whole) ∙ ap (λ n. n % offset) again)
+        ]
+
+pub one_more : (offset d i v : ℕ) (old now : List ℕ)
+    → 1 ≤ offset → offset ≤ d
+    → d + i < length now
+    → Repeats offset d i old now
+    → get_elem? now (d + i - offset) ≡ Some v
+    → Repeats offset d (i + 1) old (set now (d + i) v)
+one_more offset d i v old now some_offset back fits rep is =
+    (length-set now (d + i) v ∙ rep.0,
+      (λ k small. get_or-set-ne now (d + i) k v 0 (λ e. absurd (omega (e, small))) ∙ rep.1 k small),
+      third)
+  where
+    value : v ≡ get_or now (d + i - offset) 0
+    value = grind only (is, get_elem?-eq-get_or now 0 {n = d + i - offset} (omega fits))
+    third : (k : ℕ) → k < offset + (i + 1)
+        → get_or (set now (d + i) v) (d - offset + k) 0 ≡ get_or old (d - offset + k % offset) 0
+    third k small =
+        let cases : (k < offset + i) ⊎ (k ≡ i + offset) = omega small in
+        elim cases [
+          inl early ↦
+            get_or-set-ne now (d + i) (d - offset + k) v 0 (λ e. absurd (omega (e, early, back))) ∙ rep.2 k early
+        | inr last ↦
+            let place : d - offset + k ≡ d + i = omega (last, back) in
+            let source : d + i - offset ≡ d - offset + i = omega back in
+            ap (λ p. get_or (set now (d + i) v) p 0) place
+            ∙ get_or-set_same now (d + i) v 0 fits
+            ∙ value
+            ∙ ap (λ p. get_or now p 0) source
+            ∙ rep.2 i (omega some_offset)
+            ∙ ap (λ r. get_or old (d - offset + r) 0)
+                (sym (add-mod_right i offset) ∙ ap (λ n. n % offset) (sym last))
+        ]
+
+pub length-copied : (count offset : ℕ) (out : List ℕ) → length (copied count offset out) ≡ length out + count
+unfolding copied
+length-copied zero offset out = omega
+length-copied (suc count) offset out =
+    length-append (copied count offset out) [ get_or (copied count offset out)
+        (length (copied count offset out) - offset) 0 ]
+    ∙ omega (length-copied count offset out)
+
+copied_front : (count offset : ℕ) (out : List ℕ) (k : ℕ)
+    → k < length out → get_or (copied count offset out) k 0 ≡ get_or out k 0
+unfolding copied
+copied_front zero offset out k small = refl
+copied_front (suc count) offset out k small =
+    get_or-append (copied count offset out) _ 0 k (omega (length-copied count offset out, small))
+    ∙ copied_front count offset out k small
+
+copied_repeats : (count offset : ℕ) (out : List ℕ)
+    → 1 ≤ offset → offset ≤ length out
+    → (k : ℕ) → k < offset + count
+    → get_or (copied count offset out) (length out - offset + k) 0 ≡ get_or out (length out - offset + k % offset) 0
+unfolding copied
+copied_repeats zero offset out some_offset back k small =
+    ap (λ r. get_or out (length out - offset + r) 0) (sym (mod-eq_of_lt {n = k} {m = offset} (omega small)))
+copied_repeats (suc count) offset out some_offset back k small =
+    let size = length-copied count offset out in
+    let cases : (k < offset + count) ⊎ (k ≡ count + offset) = omega small in
+    let last = get_or (copied count offset out) (length (copied count offset out) - offset) 0 in
+    elim cases [
+      inl early ↦
+        get_or-append (copied count offset out) _ 0 (length out - offset + k) (omega (size, early, back))
+        ∙ copied_repeats count offset out some_offset back k early
+    | inr at_end ↦
+        let place : length out - offset + k ≡ length (copied count offset out) = omega (size, at_end, back) in
+        let source : length (copied count offset out) - offset ≡ length out - offset + count = omega (size, back) in
+        let none : length (copied count offset out) - length (copied count offset out) ≡ 0 = omega in
+        ap (λ p. get_or (copied count offset out ++ [ last ]) p 0) place
+        ∙ get_or-append_right (copied count offset out) [ last ] 0 (length (copied count offset out)) omega
+        ∙ ap (λ p. get_or [ last ] p 0) none
+        ∙ ap (λ p. get_or (copied count offset out) p 0) source
+        ∙ copied_repeats count offset out some_offset back count (omega some_offset)
+        ∙ ap (λ r. get_or out (length out - offset + r) 0)
+            (sym (add-mod_right count offset) ∙ ap (λ n. n % offset) (sym at_end))
+    ]
+
+-- A list with the length of a copy's output, whose front is the same and which repeats itself, is that output.
+pub is_copied : (count offset : ℕ) (out list : List ℕ)
+    → 1 ≤ offset → offset ≤ length out
+    → length list ≡ length out + count
+    → ((k : ℕ) → k < length out → get_or list k 0 ≡ get_or out k 0)
+    → ((k : ℕ) → k < offset + count
+        → get_or list (length out - offset + k) 0 ≡ get_or out (length out - offset + k % offset) 0)
+    → list ≡ copied count offset out
+is_copied count offset out list some_offset back size front repeats =
+    ext_get_or 0 list (copied count offset out) (size ∙ sym (length-copied count offset out)) λ i small.
+      let cases : (i < length out) ⊎ (length out ≤ i) = omega in
+      elim cases [
+        inl early ↦ front i early ∙ sym (copied_front count offset out i early)
+      | inr late ↦
+          let place : i ≡ length out - offset + (i - (length out - offset)) = omega (late, back) in
+          let inside : i - (length out - offset) < offset + count = omega (small, size, late, back) in
+          ap (λ p. get_or list p 0) place
+          ∙ repeats (i - (length out - offset)) inside
+          ∙ sym (copied_repeats count offset out some_offset back (i - (length out - offset)) inside)
+          ∙ ap (λ p. get_or (copied count offset out) p 0) (sym place)
+      ]
+
+pub finished : (offset d i len : ℕ) (old new : List ℕ)
+    → 1 ≤ offset → offset ≤ d → d + len ≤ length old → len ≤ i
+    → Repeats offset d i old new
+    → take (d + len) new ≡ copied len offset (take d old)
+finished offset d i len old new some_offset back fits enough rep =
+    is_copied len offset (take d old) (take (d + len) new) some_offset (rw front back)
+      (length-take_of_le (d + len) new (omega (rep.0, fits)) ∙ omega front)
+      (λ k small.
+        let small' : k < d = omega (small, front) in
+        get_or-take (d + len) new k 0 (omega small') ∙ rep.1 k small' ∙ sym (get_or-take d old k 0 small'))
+      (λ k small.
+        let inside : k % offset < offset = mod-lt k (omega some_offset) in
+        rw front
+          (get_or-take (d + len) new (d - offset + k) 0 (omega (small, back))
+            ∙ rep.2 k (omega (small, enough))
+            ∙ sym (get_or-take d old (d - offset + k % offset) 0 (omega (inside, back)))))
+  where
+    front : length (take d old) ≡ d
+    front = length-take_of_le d old (omega fits)

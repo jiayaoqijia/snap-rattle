@@ -1,0 +1,135 @@
+-- Copyright 2026 The snap-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- The stated length at the start of a block.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+use std.List.Perm
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.snap.specs use carried, decompress, max_length, preamble, run, stated_length, varint
+from native.List use drop_left, drop_of_length-le, length-take_of_le, take_left
+
+-- ---- Reading it, a byte at a time
+
+pub last_byte : (n scale i b : ℕ) (input : List ℕ)
+    → i < 5 → get_elem? input i ≡ Some b → b < 128
+    → varint 5 input ≡ carried n scale i (varint (5 - i) (drop i input))
+    → varint 5 input ≡ Some (n + b * scale, i + 1)
+unfolding varint
+last_byte n scale i b input early here small so_far =
+    let left : 5 - i ≡ suc (4 - i) = omega early in
+    let test : ltb b 128 ≡ true = grind only small in
+    let sum : n + scale * b ≡ n + b * scale = omega in
+    so_far ∙ rw (left, drop_next input i here, test) (ap (λ m. Some (m, i + 1)) sum)
+
+pub middle_byte : (n scale i b : ℕ) (input : List ℕ)
+    → i < 5 → get_elem? input i ≡ Some b → 128 ≤ b
+    → varint 5 input ≡ carried n scale i (varint (5 - i) (drop i input))
+    → varint 5 input ≡ carried (n + (b - 128) * scale) (scale * 128) (i + 1) (varint (5 - (i + 1)) (drop (i + 1) input))
+unfolding varint
+middle_byte n scale i b input early here large so_far =
+    let left : 5 - i ≡ suc (5 - (i + 1)) = omega early in
+    let test : ltb b 128 ≡ false = grind only large in
+    so_far ∙ rw (left, drop_next input i here, test) (go (varint (5 - (i + 1)) (drop (i + 1) input)))
+  where
+    go : (rest : Option (ℕ × ℕ))
+        → carried n scale i (elim rest [ None ↦ None | Some more ↦ Some (b - 128 + 128 * more.0, suc more.1) ])
+        ≡ carried (n + (b - 128) * scale) (scale * 128) (i + 1) rest
+    go None = refl
+    go (Some more) =
+        let one : n + scale * (b - 128 + 128 * more.0) ≡ n + (b - 128) * scale + scale * 128 * more.0 = omega in
+        let two : i + suc more.1 ≡ i + 1 + more.1 = omega in
+        rw (one, two) refl
+
+pub no_byte : (n scale i : ℕ) (input : List ℕ)
+    → (length input ≤ i) ⊎ (5 ≤ i)
+    → varint 5 input ≡ carried n scale i (varint (5 - i) (drop i input))
+    → varint 5 input ≡ None
+unfolding varint
+no_byte n scale i input over so_far = so_far ∙ elim over [
+      inl short ↦ rw (drop_of_length-le input {i = i} short) (nothing (5 - i))
+    | inr long ↦ let none : 5 - i ≡ 0 = omega long in rw none refl
+    ]
+  where
+    nothing : (most : ℕ) → carried n scale i (varint most []) ≡ None
+    nothing zero = refl
+    nothing (suc most) = refl
+
+pub accepted : (input : List ℕ) (n size : ℕ)
+    → varint 5 input ≡ Some (n, size) → n ≤ 4294967295 → preamble input ≡ Some (n, size)
+unfolding preamble
+accepted input n size is small = let test : leb n max_length ≡ true = grind in rw (is, test) refl
+
+pub too_long : (input : List ℕ) (n size : ℕ)
+    → varint 5 input ≡ Some (n, size) → 4294967295 < n → preamble input ≡ None
+unfolding preamble
+too_long input n size is large = let test : leb n max_length ≡ false = grind in rw (is, test) refl
+
+pub missing : (input : List ℕ) → varint 5 input ≡ None → preamble input ≡ None
+unfolding preamble
+missing input is = rw is refl
+
+-- ---- What it says of the input
+
+varint-size : (most : ℕ) (bytes : List ℕ) (it : ℕ × ℕ) → varint most bytes ≡ Some it → it.1 ≤ length bytes
+unfolding varint
+varint-size zero bytes it is = absurd (cc only is)
+varint-size (suc most) [] it is = absurd (cc only is)
+varint-size (suc most) (byte ∷ rest) it is = grind (varint-size most rest)
+
+pub preamble-size : (bytes : List ℕ) (it : ℕ × ℕ)
+    → preamble bytes ≡ Some it → (it.1 ≤ length bytes) × (it.0 ≤ 4294967295)
+unfolding preamble
+preamble-size bytes it is = grind (varint-size 5 bytes)
+
+pub preamble-nil : preamble [] ≡ None
+unfolding preamble varint
+preamble-nil = refl
+
+pub no_preamble : (bytes : List ℕ) → preamble bytes ≡ None → decompress bytes ≡ None
+unfolding decompress
+no_preamble bytes is = rw is refl
+
+-- ---- A whole block
+
+pub decompresses : (bytes out : List ℕ) (it : ℕ × ℕ)
+    → preamble bytes ≡ Some it → run (drop it.1 bytes) [] ≡ Some out → length out ≡ it.0
+    → decompress bytes ≡ Some out
+unfolding decompress
+decompresses bytes out it is all size =
+    let test : eqb (length out) it.0 ≡ true = grind only size in rw (is, all, test) refl
+
+pub fails : (bytes : List ℕ) (it : ℕ × ℕ)
+    → preamble bytes ≡ Some it
+    → ((out : List ℕ) → run (drop it.1 bytes) [] ≡ Some out → length out ≢ it.0)
+    → decompress bytes ≡ None
+unfolding decompress
+fails bytes it is never = rw is (go (run (drop it.1 bytes) []) refl)
+  where
+    go : (all : Option (List ℕ)) → run (drop it.1 bytes) [] ≡ all
+        → elim all [ None ↦ None | Some out ↦ cond (eqb (length out) it.0) (Some out) None ] ≡ None
+    go None _ = refl
+    go (Some out) same =
+        let differs = never out same in
+        let test : eqb (length out) it.0 ≡ false = grind only differs in rw test refl
+
+pub stated : (bytes : List ℕ) (it : ℕ × ℕ) → preamble bytes ≡ Some it → stated_length bytes ≡ it.0
+stated bytes it is = rw is refl
+
+-- Only the front of the output changes.
+pub front_only : (n : ℕ) (old front : List ℕ)
+    → n ≤ length old → length front ≡ n
+    → (take n (front ++ drop n old) ≡ front) × (drop n (front ++ drop n old) ≡ drop n old)
+front_only n old front fits size =
+    (ap (λ k. take k (front ++ drop n old)) (sym size) ∙ take_left front (drop n old),
+      ap (λ k. drop k (front ++ drop n old)) (sym size) ∙ drop_left front (drop n old))
